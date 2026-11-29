@@ -1,0 +1,175 @@
+{
+  "test_rows": 128521,
+  "iterations": {
+    "national": 3000,
+    "national_finetuned": 6000,
+    "london_only": 1647,
+    "london_fine_location": 716
+  },
+  "overall": {
+    "National model": {
+      "n": 128521,
+      "MdAPE_pct": 8.22,
+      "PPE10_pct": 58.1,
+      "PPE20_pct": 85.0,
+      "median_bias_pct": -0.87
+    },
+    "National + London fine-tune": {
+      "n": 128521,
+      "MdAPE_pct": 8.15,
+      "PPE10_pct": 58.5,
+      "PPE20_pct": 85.2,
+      "median_bias_pct": -0.99
+    },
+    "London-only model": {
+      "n": 128521,
+      "MdAPE_pct": 8.08,
+      "PPE10_pct": 58.9,
+      "PPE20_pct": 85.4,
+      "median_bias_pct": -0.75
+    },
+    "London-only + postcode & block prices": {
+      "n": 128521,
+      "MdAPE_pct": 8.02,
+      "PPE10_pct": 59.1,
+      "PPE20_pct": 84.6,
+      "median_bias_pct": -0.84
+    }
+  },
+  "by_type": {
+    "National model": {
+      "Detached": {
+        "n": 6396,
+        "MdAPE_pct": 9.39,
+        "PPE10_pct": 52.7,
+        "PPE20_pct": 82.3,
+        "median_bias_pct": 1.14
+      },
+      "Semi": {
+        "n": 20933,
+        "MdAPE_pct": 7.24,
+        "PPE10_pct": 63.3,
+        "PPE20_pct": 89.4,
+        "median_bias_pct": 0.36
+      },
+      "Terrace": {
+        "n": 37529,
+        "MdAPE_pct": 7.25,
+        "PPE10_pct": 63.6,
+        "PPE20_pct": 88.6,
+        "median_bias_pct": -0.11
+      },
+      "Flat": {
+        "n": 63663,
+        "MdAPE_pct": 9.15,
+        "PPE10_pct": 53.8,
+        "PPE20_pct": 81.6,
+        "median_bias_pct": -2.05
+      }
+    },
+    "National + London fine-tune": {
+      "Detached": {
+        "n": 6396,
+        "MdAPE_pct": 9.25,
+        "PPE10_pct": 53.4,
+        "PPE20_pct": 83.0,
+        "median_bias_pct": 0.38
+      },
+      "Semi": {
+        "n": 20933,
+        "MdAPE_pct": 7.26,
+        "PPE10_pct": 63.7,
+        "PPE20_pct": 89.5,
+        "median_bias_pct": 0.08
+      },
+      "Terrace": {
+        "n": 37529,
+        "MdAPE_pct": 7.2,
+        "PPE10_pct": 63.8,
+        "PPE20_pct": 89.0,
+        "median_bias_pct": -0.18
+      },
+      "Flat": {
+        "n": 63663,
+        "MdAPE_pct": 9.08,
+        "PPE10_pct": 54.1,
+        "PPE20_pct": 81.8,
+        "median_bias_pct": -2.07
+      }
+    },
+    "London-only model": {
+      "Detached": {
+        "n": 6396,
+        "MdAPE_pct": 9.17,
+        "PPE10_pct": 53.0,
+        "PPE20_pct": 82.9,
+        "median_bias_pct": 0.17
+      },
+      "Semi": {
+        "n": 20933,
+        "MdAPE_pct": 7.18,
+        "PPE10_pct": 64.1,
+        "PPE20_pct": 89.7,
+        "median_bias_pct": 0.21
+      },
+      "Terrace": {
+        "n": 37529,
+        "MdAPE_pct": 7.14,
+        "PPE10_pct": 64.2,
+        "PPE20_pct": 89.2,
+        "median_bias_pct": -0.03
+      },
+      "Flat": {
+        "n": 63663,
+        "MdAPE_pct": 8.96,
+        "PPE10_pct": 54.6,
+        "PPE20_pct": 81.9,
+        "median_bias_pct": -1.77
+      }
+    },
+    "London-only + postcode & block prices": {
+      "Detached": {
+        "n": 6396,
+        "MdAPE_pct": 9.14,
+        "PPE10_pct": 53.8,
+        "PPE20_pct": 83.2,
+        "median_bias_pct": 0.53
+      },
+      "Semi": {
+        "n": 20933,
+        "MdAPE_pct": 7.02,
+        "PPE10_pct": 65.1,
+        "PPE20_pct": 90.2,
+        "median_bias_pct": 0.27
+      },
+      "Terrace": {
+        "n": 37529,
+        "MdAPE_pct": 6.93,
+        "PPE10_pct": 65.3,
+        "PPE20_pct": 89.9,
+        "median_bias_pct": 0.16
+      },
+      "Flat": {
+        "n": 63663,
+        "MdAPE_pct": 9.08,
+        "PPE10_pct": 53.9,
+        "PPE20_pct": 79.8,
+        "median_bias_pct": -2.13
+      }
+    }
+  },
+  "fine_location_top_features": {
+    "log_area": 766056.0,
+    "te_building": 361923.0,
+    "log_prev_adj": 178670.0,
+    "total_floor_area": 115400.0,
+    "te_postcode": 32468.0,
+    "duration": 22465.0,
+    "ptype": 14288.0,
+    "la_code": 13488.0,
+    "te_sector_ptype": 13188.0,
+    "years_since_prev": 9586.0,
+    "build_year_est": 8848.0,
+    "number_heated_rooms": 8510.0
+  }
+}

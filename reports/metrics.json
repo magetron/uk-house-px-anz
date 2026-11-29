@@ -18,21 +18,21 @@
       "MdAPE_pct": 13.07,
       "PPE10_pct": 39.9,
       "PPE20_pct": 67.9,
-      "median_bias_pct": 1.46
+      "median_bias_pct": 1.45
     },
     "hedonic_ridge": {
       "n": 1257917,
-      "MdAPE_pct": 11.52,
+      "MdAPE_pct": 11.51,
       "PPE10_pct": 44.4,
       "PPE20_pct": 73.6,
-      "median_bias_pct": -0.57
+      "median_bias_pct": -0.52
     },
     "gbm": {
       "n": 1257917,
-      "MdAPE_pct": 8.04,
-      "PPE10_pct": 58.9,
-      "PPE20_pct": 84.9,
-      "median_bias_pct": -0.24
+      "MdAPE_pct": 8.02,
+      "PPE10_pct": 59.0,
+      "PPE20_pct": 85.0,
+      "median_bias_pct": -0.21
     }
   },
   "repeat_sales_subset": {
@@ -48,67 +48,67 @@
       "MdAPE_pct": 12.94,
       "PPE10_pct": 40.1,
       "PPE20_pct": 68.7,
-      "median_bias_pct": 0.58
+      "median_bias_pct": 0.57
     },
     "hedonic_ridge": {
       "n": 932078,
       "MdAPE_pct": 11.35,
       "PPE10_pct": 44.9,
-      "PPE20_pct": 74.6,
-      "median_bias_pct": -1.65
+      "PPE20_pct": 74.7,
+      "median_bias_pct": -1.61
     },
     "gbm": {
       "n": 932078,
-      "MdAPE_pct": 7.54,
-      "PPE10_pct": 61.7,
+      "MdAPE_pct": 7.52,
+      "PPE10_pct": 61.8,
       "PPE20_pct": 87.2,
-      "median_bias_pct": -0.17
+      "median_bias_pct": -0.14
     }
   },
   "gbm_by_type": {
     "gbm, D": {
       "n": 324621,
-      "MdAPE_pct": 8.02,
+      "MdAPE_pct": 8.01,
       "PPE10_pct": 59.0,
       "PPE20_pct": 85.1,
-      "median_bias_pct": 0.6
+      "median_bias_pct": 0.64
     },
     "gbm, S": {
       "n": 385043,
-      "MdAPE_pct": 7.6,
-      "PPE10_pct": 61.4,
+      "MdAPE_pct": 7.57,
+      "PPE10_pct": 61.5,
       "PPE20_pct": 87.1,
-      "median_bias_pct": 0.01
+      "median_bias_pct": 0.04
     },
     "gbm, T": {
       "n": 350463,
-      "MdAPE_pct": 7.83,
-      "PPE10_pct": 59.9,
+      "MdAPE_pct": 7.8,
+      "PPE10_pct": 60.0,
       "PPE20_pct": 85.3,
       "median_bias_pct": -0.3
     },
     "gbm, F": {
       "n": 197790,
-      "MdAPE_pct": 9.48,
-      "PPE10_pct": 52.1,
+      "MdAPE_pct": 9.47,
+      "PPE10_pct": 52.2,
       "PPE20_pct": 79.9,
-      "median_bias_pct": -2.29
+      "median_bias_pct": -2.22
     }
   },
   "gbm_by_region": {
     "gbm, London": {
       "n": 128521,
-      "MdAPE_pct": 8.24,
-      "PPE10_pct": 58.0,
+      "MdAPE_pct": 8.22,
+      "PPE10_pct": 58.1,
       "PPE20_pct": 85.0,
-      "median_bias_pct": -0.96
+      "median_bias_pct": -0.85
     },
     "gbm, rest of England and Wales": {
       "n": 1129396,
-      "MdAPE_pct": 8.02,
-      "PPE10_pct": 59.0,
-      "PPE20_pct": 84.9,
-      "median_bias_pct": -0.16
+      "MdAPE_pct": 8.0,
+      "PPE10_pct": 59.1,
+      "PPE20_pct": 85.0,
+      "median_bias_pct": -0.14
     }
   }
 }

@@ -18,6 +18,10 @@ The 2024 notebooks (`init-*.ipynb`, kept as prior art) loaded Price Paid Data in
 | EPC register (MHCLG), domestic certificates | `epc/certificates/certificates-YYYY.csv` | floor area, habitable rooms, built form, construction age band, energy rating, UPRN, local authority code | OGL v3, except address fields (see below) |
 | UK House Price Index | `uk-hpi/UK-HPI-full-file-YYYY-MM.csv` | monthly index by local authority, region and country, split by property type | OGL v3 |
 | ONS CPIH (series L522) | `cpih/CPIH-L522-index-2015-100.csv` | general inflation, monthly | OGL v3 |
+| ONS Price Index of Private Rents (PIPR), monthly | `pipr/PIPR-monthly-YYYY-MM-DD.xlsx` | geometric mean rent and index by council, by property type or by bedrooms (not both), from Jan 2015 | OGL v3 |
+| ONS private rent median and quartiles | `rents/PIPR-median-quartiles-by-LA.xlsx` | monthly median and quartile rents by council and bedrooms (incl. studios), last 12 months | OGL v3 |
+| ONS/VOA private rental market statistics | `rents/VOA-private-rental-market-stats-2022-10-to-2023-09.xls` | count, mean, quartiles of rents by council and bedrooms, Oct 2022 to Sep 2023 (England) | OGL v3 |
+| ONS private rental market in London (ad hoc) | `rents/London-rents-by-postcode-district-2025-04-to-2026-03.xlsx` | count, mean, quartiles of rents by London postcode district and bedrooms | OGL v3 |
 
 EPC address fields (`address1-3`, `postcode`) may only be used for purposes related to the energy performance of buildings unless covered by a copyright exception or an OS / Royal Mail licence. This project uses them only to join certificates to sales inside the pipeline, and never commits or publishes them. Check the licence page before publishing anything derived from addresses.
 
@@ -30,10 +34,13 @@ ingest   CSV -> Parquet with typed, correctly named columns     work/{ppd,epc,hp
 match    Price Paid property  <->  EPC property                    work/match.parquet
 sales    each sale + nearest certificate + local index + CPIH      work/sales.parquet
 rsi      our own repeat-sales index, compared with UK HPI         work/rsi.parquet, reports/rsi_*.png
-model    train and evaluate the model ladder on a time split       reports/results.md
+model    train and evaluate the model ladder on a time split       reports/results.md, work/{predictions.parquet,gbm_model.txt}
+report   phone-friendly charts and worked examples                 reports/*.png, reports/examples.md
+london   (optional) national vs London-tuned models                reports/london.md
+rent     (optional) rent and gross yield for every rented home     work/rents.parquet, reports/rent.md
 ```
 
-Run with `python -m hpx <stage>` or `python -m hpx all`.
+Run with `python -m hpx <stage>` or `python -m hpx all` (all = ingest to report).
 
 ## Approach 1: give every sale a size (entity resolution)
 
@@ -81,10 +88,52 @@ All models predict `log(price_adj)`; predictions are converted back to sale-mont
 | `prev_sale_index` (repeat sales only) | 10.0% | 49.9% | 75.2% |
 | `comparables` | 13.1% | 39.9% | 67.9% |
 | `hedonic_ridge` | 11.5% | 44.4% | 73.6% |
-| `gbm` | 8.0% | 58.9% | 84.9% |
-| `gbm` on repeat sales | 7.5% | 61.7% | 87.2% |
+| `gbm` | 8.0% | 59.0% | 85.0% |
+| `gbm` on repeat sales | 7.5% | 61.8% | 87.2% |
 
-Flats are the hardest (MdAPE 9.5%, median bias -2.3%). LightGBM was still improving at its 3,000-round cap.
+Flats are the hardest (MdAPE 9.5%, median bias -2.2%). LightGBM was still improving at its 3,000-round cap. Two runs with the same settings differ by about 0.1 point (multithreaded LightGBM is not bit-for-bit repeatable).
+
+By sale price, the model pulls towards the middle: sales under £100k are over-valued by 19% at the median and sales over £1m under-valued by 6% (`by_price_band.png`). Within 10% ranges from 51% (North East) to 64% (East of England).
+
+## Approach 4: tune for London
+
+Same split, 128,521 London test sales (49.5% of them flats). `python -m hpx london`:
+
+| Variant | MdAPE | Within 10% |
+|---|---:|---:|
+| National model | 8.22% | 58.1% |
+| National model + 3,000 extra trees fitted on London only (fine-tune) | 8.15% | 58.5% |
+| London-only model, same features | 8.08% | 58.9% |
+| London-only + postcode-unit and block-of-flats £/m² encodings | 8.02% | 59.1% |
+
+Tuning for London buys about one point. The national model already carries local location encodings, so London is not a special case for it. The block-of-flats encoding ranks second by gain but did not help flats (53.9% within 10% vs 54.6% without it). A likely cause: in training, a flat's own earlier sales are excluded from its block's encoding (out-of-fold by property), but at prediction time they are included.
+
+## Approach 5: rent for every rented home
+
+There is no open record of individual rents, so rents are anchored to ONS statistics (built from VOA rent officer data) and spread across homes by the sale-price model. `python -m hpx rent`:
+
+1. Rented stock: 3.15M homes whose latest EPC, lodged in the last 10 years, says "rented (private)".
+2. Each is valued at September 2026 with the national LightGBM (same features as for sales; never-sold homes take their type from the EPC).
+3. Within each council x property type, the ONS geometric mean rent is shared out: `log rent = log ONS[council, type] + beta * log value + gamma[bedrooms] - (cell mean of the same)`. Each cell's geometric mean then equals the ONS figure.
+4. beta and gamma are fitted on half the councils' ONS bedroom averages (mean absolute log error). The other half, and three other sources, are only used to test.
+
+Held-out median error (share of groups within 10% in brackets); a group is one area's 1, 2, 3 or 4+ bed homes:
+
+| Method | ONS averages, Sep 2026 | ONS medians, Sep 2026 | VOA medians, 2022-23 | London postcode districts, 2025-26 |
+|---|---:|---:|---:|---:|
+| Council average for every home | 21.4% (28%) | 27.7% (27%) | 22.9% (24%) | 19.6% (29%) |
+| Council x property type | 13.3% (44%) | 11.8% (40%) | 11.2% (42%) | 12.8% (37%) |
+| + shared by value (beta 1.0) | 3.7% (93%) | 4.3% (84%) | 6.5% (71%) | 7.1% (65%) |
+| + value and bedrooms (final) | 3.1% (97%) | 3.9% (90%) | 5.5% (78%) | 7.0% (67%) |
+
+Lessons from getting there:
+
+- ONS "rental price" is a geometric mean (PIPR notes), so the anchor is geometric.
+- EPCs give habitable rooms, not bedrooms. `rooms - 1` put 27% of rented homes in 4+ beds against 7.5% of ONS rents, and every 4+ group came out about 26% low. `rooms - 2` for houses with 4+ rooms (living + dining) gives a mix close to the ONS one (2 bed: 45.5% vs 43.1%).
+- Fitting on the median error let the search write off the 4+ group (a quarter of the groups); the mean error does not. `rent.md` now reports error by bedroom group.
+- beta settled at 1.0, the top of the grid searched, so rent rises in proportion to value within a council and type. A wider grid is worth a try.
+
+Median gross yield (12 x rent / value) runs from 5.9% (East of England) to 8.9% (North East); London 6.3% (`rent_yield_by_region.png`). These yields come from our values and ONS-anchored rents, not from observed lets.
 
 ## Next ideas
 

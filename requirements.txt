@@ -6,3 +6,5 @@ scipy>=1.18
 scikit-learn>=1.9
 lightgbm>=4.7
 matplotlib>=3.11
+openpyxl>=3.1
+xlrd>=2.0

@@ -57,7 +57,11 @@ def load(con) -> pd.DataFrame:
                datediff('day', prev_sale_date, sale_date) / 365.25 AS years_since_prev,
                regexp_extract(postcode, '^([A-Z]{{1,2}})', 1)                       AS area,
                split_part(postcode, ' ', 1)                                         AS district,
-               split_part(postcode, ' ', 1) || ' ' || left(split_part(postcode, ' ', 2), 1) AS sector
+               split_part(postcode, ' ', 1) || ' ' || left(split_part(postcode, ' ', 2), 1) AS sector,
+               -- Block of flats: units (SAON) sharing a postcode, building number/name and street.
+               -- Houses get their own sale id, so the level never pools them (always falls back to postcode).
+               CASE WHEN coalesce(saon, '') <> '' THEN postcode || '|' || coalesce(paon, '') || '|' || coalesce(street, '')
+                    ELSE transaction_id END                                         AS building
         FROM '{sales}'
         WHERE ppd_category = 'A' AND ptype IN ('D', 'S', 'T', 'F')
           AND sale_date >= DATE '{TRAIN_START}'
@@ -111,7 +115,7 @@ def split(df: pd.DataFrame):
 
 # ---------------------------------------------------------------- location encodings
 
-def target_encode(train, others, m=30.0, k=5):
+def target_encode(train, others, m=30.0, k=5, levels=TE_LEVELS):
     """Hierarchical, smoothed target encoding of log GBP/m2 (reference-month money).
 
     Each level shrinks to the level above (area -> district -> sector -> sector x type).
@@ -127,7 +131,7 @@ def target_encode(train, others, m=30.0, k=5):
             out = out + "|" + d[k_].astype(str)
         return out
 
-    for level in TE_LEVELS:
+    for level in levels:
         keys = list(level)
         name = "te_" + "_".join(keys)
         grp = key(train, keys)
@@ -147,7 +151,7 @@ def target_encode(train, others, m=30.0, k=5):
             o["n_" + name[3:]] = np.log1p(nn)
         prior_tr = train[name]
         priors_o = [o[name] for o in others]
-    return [c for lv in TE_LEVELS for c in ("te_" + "_".join(lv), "n_" + "_".join(lv))]
+    return [c for lv in levels for c in ("te_" + "_".join(lv), "n_" + "_".join(lv))]
 
 
 # ---------------------------------------------------------------- models
@@ -184,23 +188,35 @@ def hedonic_ridge(train, test):
     return model.predict(X_te)
 
 
-def gbm(train, valid, test, te_cols):
-    feats = NUM_COLS + te_cols + CAT_COLS
-    for d in (train, valid, test):
+GBM_PARAMS = dict(objective="huber", alpha=0.5, learning_rate=0.05, num_leaves=255, min_data_in_leaf=200,
+                  feature_fraction=0.8, bagging_fraction=0.8, bagging_freq=1, lambda_l2=1.0,
+                  max_cat_to_onehot=8, cat_smooth=20, verbose=-1, seed=SEED, num_threads=os.cpu_count())
+
+
+def set_categories(train, others) -> None:
+    """Categorical columns -> pandas categories fixed by the training frame (unseen values become missing)."""
+    for d in (train, *others):
         for c in CAT_COLS:
             d[c] = d[c].astype("string").fillna("missing")
     cats = {c: pd.CategoricalDtype(sorted(train[c].unique())) for c in CAT_COLS}
-    for d in (train, valid, test):
+    for d in (train, *others):
         for c in CAT_COLS:
             d[c] = d[c].astype(cats[c])
-    params = dict(objective="huber", alpha=0.5, learning_rate=0.05, num_leaves=255, min_data_in_leaf=200,
-                  feature_fraction=0.8, bagging_fraction=0.8, bagging_freq=1, lambda_l2=1.0,
-                  max_cat_to_onehot=8, cat_smooth=20, verbose=-1, seed=SEED, num_threads=os.cpu_count())
+
+
+def fit_gbm(train, valid, feats, rounds=3000, init_model=None, **overrides) -> lgb.Booster:
     dtr = lgb.Dataset(train[feats], train.y, categorical_feature=CAT_COLS, free_raw_data=False)
     dva = lgb.Dataset(valid[feats], valid.y, reference=dtr)
-    model = lgb.train(params, dtr, num_boost_round=3000, valid_sets=[dva],
-                      callbacks=[lgb.early_stopping(100), lgb.log_evaluation(200)])
+    return lgb.train({**GBM_PARAMS, **overrides}, dtr, num_boost_round=rounds, valid_sets=[dva],
+                     init_model=init_model, callbacks=[lgb.early_stopping(100), lgb.log_evaluation(500)])
+
+
+def gbm(train, valid, test, te_cols):
+    feats = NUM_COLS + te_cols + CAT_COLS
+    set_categories(train, [valid, test])
+    model = fit_gbm(train, valid, feats)
     imp = pd.Series(model.feature_importance("gain"), index=feats).sort_values()
+    model.save_model(str(config.WORK / "gbm_model.txt"), num_iteration=model.best_iteration)
     return model.predict(test[feats], num_iteration=model.best_iteration), imp, model.best_iteration
 
 
@@ -251,6 +267,16 @@ def run() -> None:
     actual = test.price.values
     prices = {k: to_price(v, test) for k, v in preds.items()}
     order = ["prev_sale_index", "comparables", "hedonic_ridge", "gbm"]
+
+    # One row per test sale with every model's estimate (sale-month pounds), for `python -m hpx report`.
+    keep = ["transaction_id", "sale_date", "district", "ptype", "new_build", "region_code", "la_code",
+            "total_floor_area", "number_habitable_rooms", "build_year_est", "has_prev", "price"]
+    pred_df = test[keep].copy()
+    for c in ("ptype", "region_code", "la_code"):
+        pred_df[c] = pred_df[c].astype("string")
+    for k in order:
+        pred_df[f"pred_{k}"] = prices[k]
+    pred_df.to_parquet(config.work("predictions"), index=False)
     all_rows = {k: scores(actual, prices[k]) for k in order}
     rep = test.has_prev.values == 1
     rep_rows = {k: scores(actual[rep], prices[k][rep]) for k in order}
