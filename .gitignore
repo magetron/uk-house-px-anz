@@ -1,1 +1,14 @@
+# environments
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
 
+# data never goes in git (see README)
+*.csv
+*.zip
+*.parquet
+*.feather
+*.duckdb
+data/
+work/

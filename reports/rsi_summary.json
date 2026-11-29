@@ -1,0 +1,79 @@
+{
+  "England and Wales": {
+    "pairs": 11443417,
+    "corr_annual_growth": 0.992,
+    "mean_abs_diff_annual_growth_pct": 0.68,
+    "rsi_latest": 153.6,
+    "hpi_latest": 153.7
+  },
+  "London": {
+    "pairs": 1430427,
+    "corr_annual_growth": 0.989,
+    "mean_abs_diff_annual_growth_pct": 0.89,
+    "rsi_latest": 131.7,
+    "hpi_latest": 126.6
+  },
+  "South East": {
+    "pairs": 2125258,
+    "corr_annual_growth": 0.994,
+    "mean_abs_diff_annual_growth_pct": 0.58,
+    "rsi_latest": 145.5,
+    "hpi_latest": 142.0
+  },
+  "South West": {
+    "pairs": 1320236,
+    "corr_annual_growth": 0.991,
+    "mean_abs_diff_annual_growth_pct": 0.73,
+    "rsi_latest": 153.2,
+    "hpi_latest": 146.8
+  },
+  "East of England": {
+    "pairs": 1386167,
+    "corr_annual_growth": 0.993,
+    "mean_abs_diff_annual_growth_pct": 0.66,
+    "rsi_latest": 152.3,
+    "hpi_latest": 149.8
+  },
+  "West Midlands": {
+    "pairs": 969503,
+    "corr_annual_growth": 0.987,
+    "mean_abs_diff_annual_growth_pct": 0.81,
+    "rsi_latest": 163.5,
+    "hpi_latest": 164.6
+  },
+  "East Midlands": {
+    "pairs": 951435,
+    "corr_annual_growth": 0.989,
+    "mean_abs_diff_annual_growth_pct": 0.83,
+    "rsi_latest": 165.0,
+    "hpi_latest": 164.1
+  },
+  "Yorkshire and The Humber": {
+    "pairs": 1008100,
+    "corr_annual_growth": 0.978,
+    "mean_abs_diff_annual_growth_pct": 1.15,
+    "rsi_latest": 163.0,
+    "hpi_latest": 164.4
+  },
+  "North West": {
+    "pairs": 1299618,
+    "corr_annual_growth": 0.978,
+    "mean_abs_diff_annual_growth_pct": 1.15,
+    "rsi_latest": 171.8,
+    "hpi_latest": 174.1
+  },
+  "North East": {
+    "pairs": 447653,
+    "corr_annual_growth": 0.965,
+    "mean_abs_diff_annual_growth_pct": 1.6,
+    "rsi_latest": 146.1,
+    "hpi_latest": 150.3
+  },
+  "Wales": {
+    "pairs": 505020,
+    "corr_annual_growth": 0.978,
+    "mean_abs_diff_annual_growth_pct": 1.21,
+    "rsi_latest": 170.4,
+    "hpi_latest": 166.4
+  }
+}
