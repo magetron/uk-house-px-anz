@@ -188,7 +188,7 @@
       <tr><td>Gap (value vs that)</td><td class="num">${gapTag(h, true)}</td></tr>` : '<tr><td>Last sale</td><td class="num">no standard sale since 1995</td></tr>';
     L.popup({maxWidth: 380}).setLatLng(latlng).setContent(`<div class="pop">
       <h3>${esc(address(h))}${h.saon || h.paon ? ', ' + esc(h.postcode) : ''}</h3>
-      <div class="meta">${esc(facts(h))}${h.floor != null && h.ptype === 'F' ? ' · floor ' + h.floor : ''}${h.duration === 'L' ? ' · leasehold' : h.duration === 'F' ? ' · freehold' : ''}</div>
+      <div class="meta">${esc(facts(h))}${h.beds_from_area ? ' · bedrooms from floor area' : ''}${h.floor != null && h.ptype === 'F' ? ' · floor ' + h.floor : ''}${h.duration === 'L' ? ' · leasehold' : h.duration === 'F' ? ' · freehold' : ''}</div>
       <table><tr><td>Model value, Sep 2026</td><td class="num"><b>${gbp(h.value)}</b></td></tr>
       ${h.value_lo ? `<tr><td>Likely range (80%)</td><td class="num">${short(h.value_lo)} to ${short(h.value_hi)}</td></tr>` : ''}${sale}
       <tr><td>Rent (model)</td><td class="num">${gbp(h.rent_month)}/month · ${h.yield_pct ? h.yield_pct.toFixed(1) : '–'}% gross</td></tr></table>

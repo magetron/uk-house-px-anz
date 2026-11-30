@@ -12,8 +12,9 @@ unless asked.
 - The data is `D:/House-Price-Project/work/homes.parquet` (one row per home with an EPC). Query it with DuckDB:
   `.venv/Scripts/python -c "import duckdb; print(duckdb.sql('''SELECT ... FROM 'D:/House-Price-Project/work/homes.parquet' ''').df().to_string())"`.
   Columns: `id` (EPC property id), `lat`, `lon`, `exact` (own OS point, else postcode centre), `postcode`, `district`,
-  `la_code` (council), `region`, `ptype` (F flat, T terraced, S semi, D detached), `beds` (studio, 1, 2, 3, 4+; from
-  EPC rooms, an estimate), `area_m2`, `build_year`, `energy` (EPC band), `floor`, `duration` (L/F), `saon`, `paon`,
+  `la_code` (council), `region`, `ptype` (F flat, T terraced, S semi, D detached), `beds` (studio, 1, 2, 3, 4+; an
+  estimate from EPC rooms, or from floor area when the EPC has no room count: `beds_from_area`, most homes built
+  since 2012), `area_m2`, `build_year`, `energy` (EPC band), `floor`, `duration` (L/F), `saon`, `paon`,
   `street`, `town`, `locality` (Price Paid address of the last sale; empty if never sold), `last_price`, `last_date`
   (last standard market sale: category A, at least £10,000), `last_price_now` (that sale moved to Sep 2026 with the
   local UK HPI), `last_new_build`, `n_sales` (sales of any kind), `value` (model value, Sep 2026), `value_lo`/`value_hi` (80% range), `rent_month` (model rent), `gap_pct` (value vs

@@ -178,7 +178,12 @@ from OS Open UPRN (the EPC carries the UPRN for 98%), else at the centre of its 
 - the gap between the two: positive when the model's value is above the indexed last sale. Last sales that look below
   market are flagged (next section); the app leaves them, and gaps below -50% or above +100%, out of gap lists, gap
   filters and gap colours unless "odd sales" is ticked;
-- an 80% range for the value (below).
+- an 80% range for the value (below);
+- bedrooms: from the EPC's habitable rooms (as in the rent stage). 2.8M homes (13.8%; 82% of those built 2012-19
+  and 95% of those built since 2020) have no room count, so they get the commonest bedroom count among homes of the
+  same type and floor area (5 m² bands) built since 2000 that have one (`beds_from_area`), and their rent follows.
+  On a held-out fifth of homes built since 2012 that do have a room count, this matched 71% of the time and was
+  within one bedroom 97% of the time. Without it, the app's bedroom filter left out nearly every new build.
 
 House Map (`housemap/`) shows them: postcode districts or sectors when zoomed out, every home at street level, a list of
 the homes in view or in a chosen place (council, postcode district, town, postcode) sorted by gap, yield or price, and

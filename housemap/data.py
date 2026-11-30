@@ -26,7 +26,7 @@ BEDS = {"studio", "1", "2", "3", "4+"}
 WANTED = ["id", "lat", "lon", "exact", "postcode", "district", "ptype", "beds", "area_m2", "build_year", "energy",
           "floor", "duration", "saon", "paon", "street", "town", "last_price", "last_date", "last_price_now",
           "last_new_build", "n_sales", "value", "value_lo", "value_hi", "rent_month", "gap_pct", "yield_pct", "odd_sale",
-          "prev_price_now", "prev_date"]
+          "prev_price_now", "prev_date", "beds_from_area"]
 LIST_COLS = ""                                     # the wanted columns the current data has (set on connecting)
 ODD = "FALSE"                                      # SQL: the last sale looks below market (when the data says)
 _lock = threading.Lock()

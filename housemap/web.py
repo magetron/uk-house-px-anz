@@ -39,7 +39,7 @@ addEventListener('keydown', e => {
   <div class="group" id="types" title="Property type">
     <button data-v="F">Flat</button><button data-v="T">Terrace</button><button data-v="S">Semi</button><button data-v="D">Detached</button>
   </div>
-  <div class="group" id="beds" title="Bedrooms (from EPC rooms)">
+  <div class="group" id="beds" title="Bedrooms: estimated from EPC rooms, or from floor area when the EPC has no room count">
     <button data-v="studio">Studio</button><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4+">4+</button>
   </div>
   <label>Value £<input id="vmin" class="money" placeholder="min"> to <input id="vmax" class="money" placeholder="max"></label>

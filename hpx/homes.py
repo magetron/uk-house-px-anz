@@ -2,7 +2,8 @@
 
 One row per home (latest EPC certificate per property) in work/homes.parquet:
   where      OS Open UPRN point when the EPC carries a UPRN that OS lists, else the centre of the postcode's located homes
-  what       type, bedrooms (EPC habitable rooms rule, as in the rent stage), floor area, build year, energy rating
+  what       type, bedrooms (EPC habitable rooms rule, as in the rent stage; from floor area when the EPC has no
+             room count), floor area, build year, energy rating
   last sale  the property's latest standard Price Paid sale (category A, at least £10,000): price, date, and that
              price moved to the reference month with the local UK HPI (the same `price_adj` the models learn on).
              The model's previous-sale features use the latest sale of any kind, as in training.
@@ -254,6 +255,7 @@ def run() -> None:
     for p in parts:
         p.unlink()
     flag_odd_sales(con, valuer, ref)
+    fill_beds(con, ref)
     places(con)
 
 
@@ -323,6 +325,42 @@ def flag_odd_sales(con, valuer: Valuer, ref: pd.Timestamp) -> None:
         tmp.rename(final)
     print(f"[hpx] odd last sales: {int(s.n):,} homes ({s.share:.1%} of homes with a sale); their values moved by "
           f"x{s.change:.2f} at the median when valued without their own sales", flush=True)
+
+
+def fill_beds(con, ref: pd.Timestamp) -> None:
+    """Bedrooms for homes whose EPC has no room count (most homes built since 2012): the commonest count among homes
+    of the same type and floor area (5 m² bands) built since 2000 that have one, else of any age; marked
+    `beds_from_area`. Their rent and yield are worked out again with it. On recent homes that have a room count this
+    guess matched 71% of the time and was within one bedroom 97% of the time (DESIGN.md, Approach 6)."""
+    homes = posix(config.work("homes"))
+    if "beds_from_area" in {r[0] for r in con.execute(f"DESCRIBE SELECT * FROM '{homes}'").fetchall()}:
+        print("[hpx] homes.parquet already has bedrooms from floor area; run the whole homes stage to rebuild it", flush=True)
+        return
+    with db.step("bedrooms from floor area where the EPC has no room count"):
+        est = con.sql(f"""
+            WITH m AS (SELECT ptype, least(floor(area_m2 / 5) * 5, 300) AS band,
+                              mode(beds) FILTER (WHERE build_year >= 2000) AS recent, mode(beds) AS any_age
+                       FROM '{homes}' WHERE beds IS NOT NULL GROUP BY ALL)
+            SELECT h.id, h.la_code AS la_rent, h.ptype, h.district, h.value,
+                   coalesce(m.recent, m.any_age) AS beds_fine
+            FROM '{homes}' h JOIN m ON m.ptype = h.ptype AND m.band = least(floor(h.area_m2 / 5) * 5, 300)
+            WHERE h.beds IS NULL""").df()
+        est["rent_month"] = np.round(rent_for(est, ref), 0)
+        est["yield_pct"] = 1200 * est.rent_month / est.value
+        con.register("est", est[["id", "beds_fine", "rent_month", "yield_pct"]])
+        tmp = config.work("homes_tmp")
+        con.execute(f"""
+            COPY (
+              SELECT h.* REPLACE (coalesce(h.beds, e.beds_fine) AS beds, coalesce(e.rent_month, h.rent_month) AS rent_month,
+                                  coalesce(e.yield_pct, h.yield_pct) AS yield_pct),
+                     e.id IS NOT NULL AS beds_from_area
+              FROM '{homes}' h LEFT JOIN est e USING (id)
+              ORDER BY h.region, h.district, h.lat
+            ) TO '{posix(tmp)}' (FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE 100000)""")
+        final = config.work("homes")
+        final.unlink()
+        tmp.rename(final)
+    print(f"[hpx] bedrooms from floor area: {len(est):,} homes", flush=True)
 
 
 def places(con) -> None:
