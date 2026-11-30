@@ -4,6 +4,7 @@ Reads a DuckDB copy of work/homes.parquet (work/app/homes.duckdb), rebuilt whene
 The copy is sorted in narrow bands of latitude, then by longitude, so a query for the visible map only reads the
 row groups whose latitude and longitude ranges overlap it.
 """
+import re
 import threading
 
 import duckdb
@@ -215,20 +216,66 @@ def home(home_id: str) -> dict | None:
     return dict(zip([d[0] for d in rows.description], r)) if r else None
 
 
+def at(args, limit: int) -> list[dict]:
+    """Every home matching the filters at one map point (a block of flats shares its building's point), in flat and
+    house number order."""
+    lat, lon = _num(args, "lat"), _num(args, "lon")
+    if lat is None or lon is None:
+        return []
+    cur = connection()
+    w, params = where(args, use_bbox=False)
+    rows = cur.execute(f"""SELECT {LIST_COLS} FROM homes WHERE {w} AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ?
+                           ORDER BY try_cast(regexp_extract(coalesce(saon, ''), '\\d+') AS INT) NULLS FIRST, saon,
+                                    try_cast(regexp_extract(coalesce(paon, ''), '\\d+') AS INT), paon
+                           LIMIT {int(limit)}""", params + [lat - 1e-6, lat + 1e-6, lon - 1e-6, lon + 1e-6])
+    cols = [d[0] for d in rows.description]
+    return [dict(zip(cols, r)) for r in rows.fetchall()]
+
+
+POSTCODE = re.compile(r"^(.*?)\s*([A-Z]{1,2}\d[A-Z\d]?) ?(\d[A-Z]{2})$")
+
+
+def find_homes(cur, rest: str, postcode: str) -> list[dict]:
+    """Homes in a postcode whose flat or house number (or, without a number, name) matches: '28' or 'Flat 28' in
+    '28 N4 2WL'."""
+    num = re.search(r"\d+[A-Z]?\b", rest)
+    if num:
+        pat = rf"(^|[^0-9A-Z]){num.group(0)}([^0-9A-Z]|$)"
+        cond, params = "(regexp_matches(coalesce(saon, ''), ?) OR regexp_matches(coalesce(paon, ''), ?))", [pat, pat]
+    else:
+        cond, params = "contains(concat_ws(' ', saon, paon, street), ?)", [rest]
+    rows = cur.execute(f"""
+        SELECT concat_ws(', ', saon, CASE WHEN regexp_matches(paon, '^\\d+[A-Z]?$') THEN paon || ' ' || street
+                                          ELSE concat_ws(', ', paon, street) END) AS name,
+               'home' AS kind, id AS code, 1 AS homes, lat, lon, postcode, ptype, beds, value
+        FROM homes WHERE postcode = ? AND {cond}
+        ORDER BY saon NULLS LAST, paon LIMIT 10""", [postcode] + params)
+    cols = [d[0] for d in rows.description]
+    return [dict(zip(cols, r)) for r in rows.fetchall()]
+
+
 def places(q: str) -> list[dict]:
-    """Search box suggestions: a full postcode first, then names starting with the text, then containing it."""
+    """Search box suggestions: homes when the text is a flat or house number and a postcode ('28 N4 2WL'), then a
+    full postcode, then names starting with the text, then containing it."""
     q = " ".join(q.upper().split())
     if len(q) < 2:
         return []
     cur = connection()
-    out = []
+    out, postcode = [], q
+    m = POSTCODE.match(q)
+    if m:
+        postcode = m.group(2) + " " + m.group(3)
+        if m.group(1).strip(" ,"):
+            out += find_homes(cur, m.group(1).strip(" ,"), postcode)
     pc = cur.execute("""SELECT postcode AS name, 'postcode' AS kind, postcode AS code, count(*) AS homes,
                                median(lat) AS lat,
                                median(lon) AS lon, min(lat) - 0.001 AS south, max(lat) + 0.001 AS north,
                                min(lon) - 0.0015 AS west, max(lon) + 0.0015 AS east
-                        FROM homes WHERE postcode = ? GROUP BY postcode""", [q])
+                        FROM homes WHERE postcode = ? GROUP BY postcode""", [postcode])
     cols = [d[0] for d in pc.description]
     out += [dict(zip(cols, r)) for r in pc.fetchall()]
+    if out and m:
+        return out
     rank = "CASE kind WHEN 'district' THEN 0 WHEN 'council' THEN 1 WHEN 'town' THEN 2 ELSE 3 END"
     rows = cur.execute(f"""SELECT name, kind, code, homes, lat, lon, south, north, west, east FROM places
                            WHERE key LIKE ? ESCAPE '\\' OR key LIKE ? ESCAPE '\\'

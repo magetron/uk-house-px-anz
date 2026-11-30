@@ -131,13 +131,15 @@
       }
       return;
     }
-    const r = map.getZoom() >= 17 ? 7 : 5;
+    const r = map.getZoom() >= 17 ? 7 : 5, here = {};
+    for (let i = 0; i < m.id.length; i++) here[m.lat[i] + ',' + m.lon[i]] = (here[m.lat[i] + ',' + m.lon[i]] || 0) + 1;
     for (let i = 0; i < m.id.length; i++) {
-      const c = gapColour(m.gap[i]);
+      const c = gapColour(m.gap[i]), n = here[m.lat[i] + ',' + m.lon[i]];
       L.circleMarker([m.lat[i], m.lon[i]], {renderer, radius: r, fillColor: c || SURFACE, fillOpacity: c ? 0.9 : 0.6,
                                              color: c ? SURFACE : colour('--muted'), weight: 1.5})
-        .bindTooltip(`${TYPES[m.ptype[i]]} · ${short(m.value[i])}` + (m.gap[i] == null ? '' : ' · ' + pct(m.gap[i])))
-        .on('click', e => openHome(m.id[i], e.latlng))
+        .bindTooltip(n > 1 ? `${n} homes here · click for the list` :
+                     `${TYPES[m.ptype[i]]} · ${short(m.value[i])}` + (m.gap[i] == null ? '' : ' · ' + pct(m.gap[i])))
+        .on('click', e => n > 1 ? openHere(m.lat[i], m.lon[i]) : openHome(m.id[i], e.latlng))
         .addTo(layer);
     }
   }
@@ -247,7 +249,53 @@
       <span>Google: ${a(`https://www.google.com/maps/search/?api=1&query=${ll}`, 'map')}, ${a(`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${ll}`, 'Street View')}</span>
     </div>`;
   }
-  async function openHome(id, latlng) {
+  // Several homes at one point (a block of flats): a list to pick from, by number or by gap, with a number filter.
+  async function openHere(lat, lon) {
+    const latlng = L.latLng(lat, lon), p = params();
+    p.set('lat', lat);
+    p.set('lon', lon);
+    const homes = (await fetch('/api/at?' + p).then(r => r.json())).homes;
+    if (homes.length === 1) return openHome(homes[0].id, latlng);
+    const line = h => address({...h, saon: null}), count = {};
+    homes.forEach(h => { count[line(h)] = (count[line(h)] || 0) + 1; });
+    const main = Object.keys(count).sort((a, b) => count[b] - count[a])[0];          // the building most of them are in
+    const pcs = new Set(homes.map(h => h.postcode)).size;
+    const label = h => {
+      const a = h.saon && line(h) === main ? title(h.saon) : address(h);
+      return a === h.postcode ? h.postcode + ' (no flat number)' : a + (pcs > 1 ? ', ' + h.postcode : '');
+    };
+    const gapKey = h => h.gap_pct == null || h.odd_sale ? -1 : Math.abs(h.gap_pct);
+    let byGap = false;
+    const box = document.createElement('div');
+    box.className = 'pop';
+    box.innerHTML = `<h3>${homes.length} homes here</h3>
+      <div class="meta">${esc([main === homes[0].postcode && pcs === 1 ? '' : main, pcs > 1 ? pcs + ' postcodes' : homes[0].postcode].filter(Boolean).join(', '))}</div>
+      <div class="bar"><input placeholder="Flat or number" autocomplete="off">
+        <span class="group"><button data-by="num" class="on">By number</button><button data-by="gap">Biggest gap</button></span></div>
+      <ol class="stack"></ol>`;
+    const find = box.querySelector('input'), ol = box.querySelector('ol');
+    const render = () => {
+      const t = find.value.trim().toLowerCase();
+      const hit = /^\d+[a-z]?$/.test(t) ? new RegExp('(^|[^0-9a-z])' + t + '([^0-9a-z]|$)') : null;
+      const rows = homes.filter(h => !t || (hit ? hit.test(label(h).toLowerCase()) : label(h).toLowerCase().includes(t)));
+      if (byGap) rows.sort((a, b) => gapKey(b) - gapKey(a));
+      ol.innerHTML = rows.map(h => `<li data-id="${esc(h.id)}"><span>${esc(label(h))}</span>
+        <span class="meta">${esc(beds(h.beds))} · ${short(h.value)}</span>${gapTag(h)}</li>`).join('') ||
+        '<li class="meta">None match.</li>';
+      box.querySelectorAll('button[data-by]').forEach(b => b.classList.toggle('on', (b.dataset.by === 'gap') === byGap));
+    };
+    const pop = L.popup({maxWidth: 420}).setLatLng(latlng).setContent(box);
+    find.oninput = render;
+    box.onclick = e => {
+      const b = e.target.closest('button[data-by]'), li = e.target.closest('li[data-id]');
+      if (b) { byGap = b.dataset.by === 'gap'; render(); }
+      if (li) openHome(li.dataset.id, latlng, () => pop.openOn(map), homes.length);
+    };
+    render();
+    pop.openOn(map);
+    find.focus();
+  }
+  async function openHome(id, latlng, back, n) {
     const h = await fetch('/api/home/' + encodeURIComponent(id)).then(r => r.json());
     const warn = [];
     if (!h.exact) warn.push('Placed at the centre of its postcode (no exact OS point).');
@@ -263,13 +311,15 @@
     const sale = h.last_price ? `<tr><td>Last sale</td><td class="num">${gbp(h.last_price)} · ${dmy(h.last_date)}${h.last_new_build === 1 ? ' · new build' : ''}</td></tr>
       <tr><td>Last sale in today's money</td><td class="num">${gbp(h.last_price_now)}</td></tr>
       <tr><td>Gap (value vs that)</td><td class="num">${gapTag(h, true)}</td></tr>` : '<tr><td>Last sale</td><td class="num">no standard sale since 1995</td></tr>';
-    L.popup({maxWidth: 380}).setLatLng(latlng).setContent(`<div class="pop">
+    const pop = L.popup({maxWidth: 380}).setLatLng(latlng).setContent(`<div class="pop">
+      ${back ? `<a href="#" class="back">← all ${n} homes here</a>` : ''}
       <h3>${esc(address(h))}${h.saon || h.paon ? ', ' + esc(h.postcode) : ''}</h3>
       <div class="meta">${esc(facts(h))}${h.beds_from_area ? ' · bedrooms from floor area' : ''}${h.floor != null && h.ptype === 'F' ? ' · floor ' + h.floor : ''}${h.duration === 'L' ? ' · leasehold' : h.duration === 'F' ? ' · freehold' : ''}</div>
       <table><tr><td>Model value, Sep 2026</td><td class="num"><b>${gbp(h.value)}</b></td></tr>
       ${h.value_lo ? `<tr><td>Likely range (80%)</td><td class="num">${short(h.value_lo)} to ${short(h.value_hi)}</td></tr>` : ''}${sale}
       <tr><td>Rent (model)</td><td class="num">${gbp(h.rent_month)}/month · ${h.yield_pct ? h.yield_pct.toFixed(1) : '–'}% gross</td></tr></table>
       ${warn.map(w => `<div class="warn">${esc(w)}</div>`).join('')}${links(h)}</div>`).openOn(map);
+    if (back) pop.getElement().querySelector('.back').onclick = e => { e.preventDefault(); back(); };
   }
 
   // ---------------------------------------------------------------- search
@@ -285,6 +335,11 @@
   const go = p => {                                   // the chosen place filters the list and the map until cleared
     suggest.hidden = true;
     q.value = '';
+    if (p.kind === 'home') {                          // one home: go there and open it (a chosen place no longer applies)
+      if (place) { place = null; remember('place', null); showPlace(); }
+      map.setView([p.lat, p.lon], Math.max(map.getZoom(), 18), {animate: false});
+      return openHome(p.code, L.latLng(p.lat, p.lon));
+    }
     place = {kind: p.kind, code: p.code, name: p.name};
     remember('place', place);
     showPlace();
@@ -294,15 +349,20 @@
   const show = () => {
     suggest.innerHTML = found.map((p, i) => `<li data-i="${i}" class="${i === pick ? 'on' : ''}">
       <span>${esc(p.kind === 'district' || p.kind === 'postcode' ? p.name : title(p.name))}</span>
-      <small>${KINDS[p.kind]} · ${p.homes.toLocaleString('en-GB')} homes</small></li>`).join('');
+      <small>${p.kind === 'home' ? esc([p.postcode, beds(p.beds), short(p.value)].filter(Boolean).join(' · '))
+                                 : KINDS[p.kind] + ' · ' + p.homes.toLocaleString('en-GB') + ' homes'}</small></li>`).join('');
     suggest.hidden = !found.length;
     suggest.querySelectorAll('li').forEach(li => li.onmousedown = () => go(found[+li.dataset.i]));
   };
-  q.addEventListener('input', () => later(async () => {
-    found = q.value.trim().length < 2 ? [] : await fetch('/api/places?q=' + encodeURIComponent(q.value)).then(r => r.json());
-    pick = 0;
-    show();
-  }, 200));
+  let typing = null;                                  // its own timer: a map refresh must not cancel the lookup
+  q.addEventListener('input', () => {
+    clearTimeout(typing);
+    typing = setTimeout(async () => {
+      found = q.value.trim().length < 2 ? [] : await fetch('/api/places?q=' + encodeURIComponent(q.value)).then(r => r.json());
+      pick = 0;
+      show();
+    }, 200);
+  });
   q.addEventListener('keydown', e => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { pick = (pick + (e.key === 'ArrowDown' ? 1 : found.length - 1)) % Math.max(found.length, 1); show(); e.preventDefault(); }
     if (e.key === 'Enter' && found.length) go(found[pick]);

@@ -63,3 +63,11 @@ body.no-claude #claude, body.no-claude #grip { display:none }
 #ended { padding:12px; color:#ccc } #ended button { margin-left:8px }
 .chip { display:inline-flex; align-items:center; gap:4px; padding:2px 4px 2px 10px; border-radius:14px; background:var(--accent); color:#fff }
 .chip button { border:0; background:transparent; color:#fff; padding:0 6px; cursor:pointer; font-size:16px; line-height:1 }
+.pop a.back { font-size:12px; display:inline-block; margin-bottom:4px }
+.pop .bar { display:flex; gap:8px; align-items:center; margin:6px 0 }
+.pop .bar input { width:120px; padding:2px 6px; background:#fff; color:#0b0b0b; border-color:rgba(11,11,11,0.15) }
+.pop .group button { padding:2px 8px; background:#fff; color:#52514e; border-color:rgba(11,11,11,0.15) }
+.pop .group button.on { background:#2a78d6; border-color:#2a78d6; color:#fff }
+.pop ol.stack { list-style:none; margin:0; padding:0; max-height:300px; overflow-y:auto; border-top:1px solid #e1e0d9 }
+.pop ol.stack li { display:grid; grid-template-columns:1fr auto 76px; gap:10px; padding:3px 4px; border-bottom:1px solid #e1e0d9; cursor:pointer }
+.pop ol.stack li:hover { background:rgba(11,11,11,0.05) }

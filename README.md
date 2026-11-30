@@ -3,7 +3,7 @@
 UK house price analysis for England and Wales, from public data.
 
 - **v2 (this code, `hpx/`)**: DuckDB + Parquet pipeline that links Land Registry sales to EPC certificates (floor area, rooms, age), re-prices every sale with the local UK HPI, builds its own repeat-sales index, and evaluates a ladder of valuation models on a time split. Optional stages tune for London and estimate rent and gross yield for every privately rented home. Design and reasoning: [DESIGN.md](DESIGN.md). Latest numbers: [reports/results.md](reports/results.md), [reports/london.md](reports/london.md), [reports/rent.md](reports/rent.md).
-- **House Map (`housemap/`)**: a desktop app on top of the pipeline. A map of every home with an EPC: model value, last sale moved to today's prices, the gap between them, rent and yield; filters, sorting, place search, links out to Rightmove, Zoopla and Google Maps, and a Claude Code pane on the right (built like Banker). See [House Map](#house-map) below.
+- **House Map (`housemap/`)**: a desktop app on top of the pipeline. A map of every home with an EPC: model value, last sale moved to today's prices, the gap between them, rent and yield; filters, sorting, search by place or by flat or house number and postcode (e.g. "28 N4 2WL"), a list of every home at a shared point (a block of flats) sortable by gap, links out to Rightmove, Zoopla and Google Maps, and a Claude Code pane on the right (built like Banker). See [House Map](#house-map) below.
 - **v1 (2024, `init-*.ipynb`)**: the original exploration notebooks, kept as prior art.
 
 ## Data

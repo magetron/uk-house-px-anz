@@ -13,6 +13,7 @@ BOOT = str(time.time())  # new on every restart, so the page reloads after a cod
 MAX_MARKERS = 4000
 MAX_LIST = 200
 MAX_SALE = 1500
+MAX_AT = 500
 
 PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>House Map</title>
@@ -35,7 +36,7 @@ addEventListener('keydown', e => {
 </head><body>
 <header>
   <h1>House Map</h1>
-  <div id="search"><input id="q" placeholder="Place, postcode or council" autocomplete="off"><ul id="suggest" hidden></ul></div>
+  <div id="search"><input id="q" placeholder="Place, postcode, council, or 28 N4 2WL" autocomplete="off"><ul id="suggest" hidden></ul></div>
   <span id="place" class="chip" hidden><span></span><button type="button" title="Show all places">×</button></span>
   <div class="group" id="types" title="Property type">
     <button data-v="F">Flat</button><button data-v="T">Terrace</button><button data-v="S">Semi</button><button data-v="D">Detached</button>
@@ -114,6 +115,12 @@ def api_list():
 @app.get("/api/listings")
 def api_listings():
     return jsonify(data.listings(request.args, MAX_SALE))
+
+
+@app.get("/api/at")
+def api_at():
+    """All homes at one point, e.g. every flat in a block."""
+    return jsonify(homes=data.at(request.args, MAX_AT))
 
 
 @app.get("/api/home/<home_id>")
