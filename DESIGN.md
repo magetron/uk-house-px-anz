@@ -38,6 +38,7 @@ model    train and evaluate the model ladder on a time split       reports/resul
 report   phone-friendly charts and worked examples                 reports/*.png, reports/examples.md
 london   (optional) national vs London-tuned models                reports/london.md
 rent     (optional) rent and gross yield for every rented home     work/rents.parquet, reports/rent.md
+homes    (optional) value, last sale and rent for every home, mapped work/{homes,places,uprn}.parquet (for House Map)
 ```
 
 Run with `python -m hpx <stage>` or `python -m hpx all` (all = ingest to report).
@@ -66,7 +67,9 @@ All models predict `log(price_adj)`; predictions are converted back to sale-mont
 | `prev_sale_index` | Last sale price of the same property, moved by the local index. Only works for repeat sales. |
 | `comparables` | Median £/m² of recent sales in the same postcode sector and property type, times floor area. What an estate agent does. |
 | `hedonic_ridge` | Log-linear regression on size, rooms, type, age, energy rating and postcode sector fixed effects. Interpretable. |
-| `gbm` | LightGBM on structure + location encodings (out-of-fold target encoding by postcode area/district/sector) + previous sale when there is one. |
+| `gbm` | LightGBM on structure + location encodings (out-of-fold target encoding by postcode area, district, sector, sector x type, postcode unit and block of flats) + previous sale when there is one (its price moved by the index, how long ago, whether it was a new build, how many sales before). |
+| `mlp` | A 3-layer neural network (256-128-64, scikit-learn) on the same features, predicting the gap from the sector x type £/m² times floor area. |
+| `blend` | The final model: a weighted average of `gbm` and `mlp` in logs, the weight chosen on the validation months. |
 
 ## Evaluation
 
@@ -87,26 +90,53 @@ All models predict `log(price_adj)`; predictions are converted back to sale-mont
 |---|---:|---:|---:|
 | `prev_sale_index` (repeat sales only) | 10.0% | 49.9% | 75.2% |
 | `comparables` | 13.1% | 39.9% | 67.9% |
-| `hedonic_ridge` | 11.5% | 44.4% | 73.6% |
-| `gbm` | 8.0% | 59.0% | 85.0% |
-| `gbm` on repeat sales | 7.5% | 61.8% | 87.2% |
+| `hedonic_ridge` | 11.6% | 44.3% | 73.5% |
+| `gbm`, first version (Nov 2026) | 8.0% | 59.0% | 85.0% |
+| `gbm` | 7.8% | 60.4% | 86.1% |
+| `mlp` | 8.1% | 58.6% | 85.1% |
+| `blend` (final: 0.2 `mlp` + 0.8 `gbm`) | 7.7% | 60.8% | 86.3% |
+| `blend` on repeat sales | 7.2% | 63.7% | 88.7% |
 
-Flats are the hardest (MdAPE 9.5%, median bias -2.2%). LightGBM was still improving at its 3,000-round cap. Two runs with the same settings differ by about 0.1 point (multithreaded LightGBM is not bit-for-bit repeatable).
+What moved LightGBM from the first version (each step tested on a 25% sample of properties, same split, before the full run):
 
-By sale price, the model pulls towards the middle: sales under £100k are over-valued by 19% at the median and sales over £1m under-valued by 6% (`by_price_band.png`). Within 10% ranges from 51% (North East) to 64% (East of England).
+| Step | Within 10%, sample |
+|---|---:|
+| First version | 58.0% |
+| A home's own earlier sales left out of its location encodings at prediction time | 58.0% |
+| + previous sale was a new build, number of earlier sales | 58.3% |
+| + postcode-unit and block-of-flats encodings | 58.7% |
+| + 30/70 blend with the neural network (same rows) | 59.4% |
+
+Leaving a home's own sales out changes nothing at area, district and sector level, but it is what makes the postcode and
+block encodings safe: in training they never contain the home's own sales (out-of-fold by property), so at prediction
+time they mustn't either. The neural network alone is weaker than LightGBM (57.5% on the sample), as is usual for
+tables like this, but its errors differ enough for the blend to beat both. LightGBM stopped at 5,767 of its 6,000 rounds
+on the full data, still improving slowly. Two runs with the same settings differ by about 0.1 point (multithreaded
+LightGBM is not bit-for-bit repeatable).
+
+Flats are still the hardest (MdAPE 9.1%, 53.8% within 10%, median bias -2.4%); London 7.9% and 59.5%. By sale price,
+the model pulls towards the middle: sales under £100k are over-valued by 16% at the median and sales over £1m
+under-valued by 6% (`by_price_band.png`). Within 10% ranges from 54% (North East) to 66% (East of England).
+
+Price ranges (below): 78.3% of test prices fell inside their 80% range (flats 76.6%); the median range is 35% wide.
 
 ## Approach 4: tune for London
 
-Same split, 128,521 London test sales (49.5% of them flats). `python -m hpx london`:
+Same split, 128,521 London test sales (49.5% of them flats). `python -m hpx london`. LightGBM only (no neural network);
+first version (Nov 2026) and now, after the national model gained new-build history and postcode and block encodings:
 
-| Variant | MdAPE | Within 10% |
-|---|---:|---:|
-| National model | 8.22% | 58.1% |
-| National model + 3,000 extra trees fitted on London only (fine-tune) | 8.15% | 58.5% |
-| London-only model, same features | 8.08% | 58.9% |
-| London-only + postcode-unit and block-of-flats £/m² encodings | 8.02% | 59.1% |
+| Variant | MdAPE, first | Within 10%, first | MdAPE, now | Within 10%, now |
+|---|---:|---:|---:|---:|
+| National model | 8.22% | 58.1% | 8.05% | 58.9% |
+| National model + extra trees fitted on London only (fine-tune) | 8.15% | 58.5% | 8.04% | 59.0% |
+| London-only model, area to sector x type encodings | 8.08% | 58.9% | 8.00% | 59.2% |
+| London-only + postcode-unit and block-of-flats encodings | 8.02% | 59.1% | 7.93% | 59.6% |
 
-Tuning for London buys about one point. The national model already carries local location encodings, so London is not a special case for it. The block-of-flats encoding ranks second by gain but did not help flats (53.9% within 10% vs 54.6% without it). A likely cause: in training, a flat's own earlier sales are excluded from its block's encoding (out-of-fold by property), but at prediction time they are included.
+Tuning for London buys under a point, and the national blend (7.94%, 59.5% on the same sales) now matches the best
+London-only model, so the app uses the national one. In London the block-of-flats encoding still doesn't help flats
+(54.3% within 10% with it, 54.8% without), even with a flat's own sales now left out of its block's encoding at
+prediction time; nationally it does (51.0% to 51.5% on the sample). Why London differs is open: possibly fewer sales per
+block in new developments, or service charges and lease lengths that differ within a block.
 
 ## Approach 5: rent for every rented home
 
@@ -123,8 +153,8 @@ Held-out median error (share of groups within 10% in brackets); a group is one a
 |---|---:|---:|---:|---:|---:|
 | Council average for every home | 21.4% (28%) | 27.7% (27%) | 23.0% (24%) | 22.9% (24%) | 20.3% (29%) |
 | Council x property type | 13.3% (44%) | 11.8% (40%) | 13.6% (40%) | 11.2% (42%) | 13.1% (36%) |
-| First version: slope 1.0, fitted to averages only | 3.1% (97%) | 3.9% (89%) | 8.8% (58%) | 5.6% (78%) | 6.8% (68%) |
-| Slope 0.475, fitted to averages and quartiles (final) | 2.2% (99%) | 2.7% (95%) | 2.9% (94%) | 4.4% (86%) | 5.0% (77%) |
+| First version: slope 1.0, fitted to averages only | 3.0% (97%) | 3.8% (89%) | 9.4% (55%) | 5.5% (78%) | 6.5% (67%) |
+| Slope 0.475, fitted to averages and quartiles (final) | 2.2% (99%) | 2.8% (96%) | 3.0% (94%) | 4.4% (85%) | 4.9% (76%) |
 
 The final model: rent rises with value to the power 0.475 within a council and type, so a home worth twice as much rents for about 1.39 times as much. Bedroom effects at the same value: 1 bed 0.93x, 3 bed 1.11x, 4+ bed 1.32x the 2 bed rent. Two richer variants were tried and not kept, because neither lowered the half A error by 0.05 points: separate slopes for the area's price level (postcode district) and the home's difference from it (0.45 and 0.475), and extra slopes above the typical value.
 
@@ -135,12 +165,37 @@ Lessons from getting there:
 - With the median error as the objective, the 4+ group (a quarter of the groups) could be far off without changing the score; the mean error counts every group. `rent.md` reports error by bedroom group.
 - Averages alone cannot pin down the slope: the first version, fitted only to bedroom averages, ended at 1.0 (the top of its grid), giving every home in a cell the same yield. Its spread of rents within a group was more than twice the ONS spread (median log upper/lower quartile ratio 0.28 vs 0.13), and in London it overstated rents in dearer districts (about 4% for each 10% of district value, within the same council). Adding the quartiles and the London districts to the fit brought the slope down to 0.475 and improved every held-out test.
 
-Median gross yield (12 x rent / value) runs from 5.9% (East of England) to 8.7% (North East); London 6.3% (`rent_yield_by_region.png`). Within London it falls from 7.8% for homes under £300k to 4.5% at £750k-1m and 2.7% above £2m (`rent_yield_london_by_value.png`). These yields come from our values and ONS-anchored rents, not from observed lets. The model has no noise term, so it compares its spread of rents directly with the ONS quartiles.
+Median gross yield (12 x rent / value) runs from 5.9% (East of England) to 8.8% (North East); London 6.3% (`rent_yield_by_region.png`). Within London it falls from 7.8% for homes under £300k to 4.6% at £750k-1m and 2.6% above £2m (`rent_yield_london_by_value.png`). (Figures with the final blended sale-price model; the slope fit came out the same, 0.475.) These yields come from our values and ONS-anchored rents, not from observed lets. The model has no noise term, so it compares its spread of rents directly with the ONS quartiles.
+
+## Approach 6: a value for every home, on a map (House Map)
+
+`python -m hpx homes` values every home that has an EPC (20.5M properties, latest certificate each) as if it sold in the
+reference month, with the final model, and works out its rent with the rent model. Each home is placed at its own point
+from OS Open UPRN (the EPC carries the UPRN for 98%), else at the centre of its postcode's homes. Alongside the value:
+
+- the last standard market sale (Price Paid category A, at least £10,000), and that price moved to the reference month
+  with the local UK HPI;
+- the gap between the two: positive when the model's value is above the indexed last sale. Very large gaps are mostly
+  lease or part-share sales, or big works since the sale, so the app leaves gaps below -50% or above +100% out of
+  gap-sorted lists unless asked;
+- an 80% range for the value (below).
+
+House Map (`housemap/`) shows them: postcode districts or sectors when zoomed out, every home at street level, a list of
+the homes in view or in a chosen place (council, postcode district, town, postcode) sorted by gap, yield or price, and
+links out to Rightmove, Zoopla and Google Maps for each home (there are no asking prices to compare: Rightmove's terms
+prohibit scraping). It is built like Banker: its own window, a local server, Claude Code in a pane on the right that can
+query the data and pin homes onto the map.
+
+## Price ranges
+
+Split conformal prediction: in the 3 validation months (used only to stop LightGBM's training and to set the blend
+weight), take the spread of log(actual / estimate) by property type x sold before x London, and put the 10th to 90th
+percentiles around every new estimate. The test sales check how often the price really lands inside
+(`results.md`, `value_ranges.json`).
 
 ## Next ideas
 
 - Raise the LightGBM round cap and tune; it had not converged.
 - Latitude/longitude from the ONS Postcode Directory and spatial smoothing (neighbouring sectors) instead of sector categories.
-- Prediction intervals (quantile GBM or conformal prediction).
-- Detect non-market sales (right-to-buy, family transfers) and flag them instead of letting them add noise.
+- Detect non-market sales (right-to-buy, family transfers, shared-ownership shares) and flag them instead of letting them add noise. A part-share sale as the last sale drags the value down through the previous-sale features, and tops House Map's gap lists.
 - Use EPC improvement history (new certificate after extension) to model renovation uplift.

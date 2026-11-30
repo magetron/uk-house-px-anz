@@ -36,8 +36,14 @@ NUM_COLS = ["log_area", "total_floor_area", "number_habitable_rooms", "number_he
             "build_year_est", "current_energy_efficiency", "floor_num", "flat_top", "flat_storey_count",
             "extension_count", "number_open_fireplaces", "mains_gas", "floor_height", "multi_glaze_proportion",
             "new_build", "cert_age_years", "cert_before", "t_years",
-            "has_prev", "log_prev_adj", "years_since_prev", "prev_same_ptype"]
-TE_LEVELS = [("area",), ("district",), ("sector",), ("sector", "ptype")]
+            "has_prev", "log_prev_adj", "years_since_prev", "prev_same_ptype", "prev_new_build", "n_prev_sales"]
+BASE_TE_LEVELS = [("area",), ("district",), ("sector",), ("sector", "ptype")]
+# Postcode unit and block of flats (units sharing a postcode, building and street) on top: +0.7 points within 10%
+# on a 25% sample (Nov 2026), once a home's own sales were left out of its encodings at prediction time.
+TE_LEVELS = BASE_TE_LEVELS + [("postcode",), ("building",)]
+ALL_TE_LEVELS = TE_LEVELS
+EXCLUDE_OWN = True        # see target_encode
+ROUNDS = 6000             # early stopping usually ends sooner; the full data hit the old 3,000 cap
 
 
 # ---------------------------------------------------------------- data
@@ -53,7 +59,7 @@ def load(con) -> pd.DataFrame:
                mains_gas_flag, glazed_type, floor_height, multi_glaze_proportion, cert_before::INT AS cert_before,
                datediff('day', lodgement_date, sale_date) / 365.25 AS cert_age_years,
                datediff('day', DATE '1995-01-01', sale_date) / 365.25 AS t_years,
-               prev_price_adj, prev_ptype,
+               prev_price_adj, prev_ptype, prev_new_build::INT AS prev_new_build, n_prev_sales,
                datediff('day', prev_sale_date, sale_date) / 365.25 AS years_since_prev,
                regexp_extract(postcode, '^([A-Z]{{1,2}})', 1)                       AS area,
                split_part(postcode, ' ', 1)                                         AS district,
@@ -72,7 +78,8 @@ def load(con) -> pd.DataFrame:
     raw_num = ["price", "price_adj", "idx_sale", "idx_ref", "prev_price_adj", "total_floor_area",
                "number_habitable_rooms", "number_heated_rooms", "build_year_est", "current_energy_efficiency",
                "flat_storey_count", "extension_count", "number_open_fireplaces", "floor_height",
-               "multi_glaze_proportion", "new_build", "cert_before", "cert_age_years", "t_years", "years_since_prev"]
+               "multi_glaze_proportion", "new_build", "cert_before", "cert_age_years", "t_years", "years_since_prev",
+               "prev_new_build", "n_prev_sales"]
     for c in raw_num:
         df[c] = pd.to_numeric(df[c], errors="coerce").astype("float64")    # nullable ints -> float with NaN
     df["y"] = np.log(df.price_adj)
@@ -82,6 +89,7 @@ def load(con) -> pd.DataFrame:
     df["log_prev_adj"] = np.log(df.prev_price_adj.where(df.prev_price_adj >= 10000))
     same = (df.prev_ptype.astype("string") == df.ptype.astype("string")).fillna(False).astype("float64")
     df["prev_same_ptype"] = same.where(df.has_prev == 1)
+    df["prev_new_build"] = df.prev_new_build.where(df.has_prev == 1)
     df["floor_num"] = parse_floor(df.floor_level)
     df["flat_top"] = df.flat_top_storey.astype("string").map({"Y": 1.0, "N": 0.0}).astype("float64")
     df["mains_gas"] = df.mains_gas_flag.astype("string").map({"Y": 1.0, "N": 0.0}).astype("float64")
@@ -115,11 +123,15 @@ def split(df: pd.DataFrame):
 
 # ---------------------------------------------------------------- location encodings
 
-def target_encode(train, others, m=30.0, k=5, levels=TE_LEVELS):
+def target_encode(train, others, m=30.0, k=5, levels=TE_LEVELS, exclude_own=EXCLUDE_OWN):
     """Hierarchical, smoothed target encoding of log GBP/m2 (reference-month money).
 
     Each level shrinks to the level above (area -> district -> sector -> sector x type).
-    Train rows get out-of-fold values (folds by property, so repeat sales never leak); other frames use all of train.
+    Train rows get out-of-fold values (folds by property, so repeat sales never leak); other frames use all of train,
+    minus, with exclude_own, the property's own training sales (matched on property_id where the frame has one).
+    Without that, a flat's earlier sale sits in its block's encoding at prediction time but never in training,
+    which matters at fine levels (postcode, block of flats). The property's own history enters through the
+    previous-sale features instead.
     """
     y = train.y - train.log_area
     fold = pd.util.hash_pandas_object(train.property_id, index=False).values % k
@@ -144,9 +156,17 @@ def target_encode(train, others, m=30.0, k=5, levels=TE_LEVELS):
         train[name] = (s + m * prior_tr) / (n + m)
         train["n_" + name[3:]] = np.log1p(n)
         stats = frame.groupby("g")["y"].agg(["sum", "count"])
+        if exclude_own:
+            gp = (grp + "#" + train.property_id.astype(str)).to_numpy(dtype=object)
+            own = pd.DataFrame({"g": gp, "y": y.to_numpy()}).groupby("g")["y"].agg(["sum", "count"])
         for o, prior in zip(others, priors_o):
             st = stats.reindex(key(o, keys).values)
             ss, nn = st["sum"].fillna(0).values, st["count"].fillna(0).values
+            if exclude_own and "property_id" in o:
+                has = o.property_id.notna().to_numpy()
+                ow = own.reindex((key(o, keys) + "#" + o.property_id.astype(str)).to_numpy(dtype=object))
+                ss = ss - np.where(has, ow["sum"].fillna(0).to_numpy(), 0.0)
+                nn = nn - np.where(has, ow["count"].fillna(0).to_numpy(), 0.0)
             o[name] = (ss + m * prior.values) / (nn + m)
             o["n_" + name[3:]] = np.log1p(nn)
         prior_tr = train[name]
@@ -204,7 +224,7 @@ def set_categories(train, others) -> None:
             d[c] = d[c].astype(cats[c])
 
 
-def fit_gbm(train, valid, feats, rounds=3000, init_model=None, **overrides) -> lgb.Booster:
+def fit_gbm(train, valid, feats, rounds=ROUNDS, init_model=None, **overrides) -> lgb.Booster:
     dtr = lgb.Dataset(train[feats], train.y, categorical_feature=CAT_COLS, free_raw_data=False)
     dva = lgb.Dataset(valid[feats], valid.y, reference=dtr)
     return lgb.train({**GBM_PARAMS, **overrides}, dtr, num_boost_round=rounds, valid_sets=[dva],
@@ -217,7 +237,102 @@ def gbm(train, valid, test, te_cols):
     model = fit_gbm(train, valid, feats)
     imp = pd.Series(model.feature_importance("gain"), index=feats).sort_values()
     model.save_model(str(config.WORK / "gbm_model.txt"), num_iteration=model.best_iteration)
-    return model.predict(test[feats], num_iteration=model.best_iteration), imp, model.best_iteration
+    it = model.best_iteration
+    return model.predict(test[feats], num_iteration=it), model.predict(valid[feats], num_iteration=it), imp, it
+
+
+# ---------------------------------------------------------------- neural network (blended with LightGBM)
+
+MLP_MAX_TRAIN = 4_000_000          # rows; the fit is single-machine sklearn, so it is sampled
+MLP_CATS = ["ptype", "duration", "property_type", "built_form", "current_energy_rating", "tenure", "main_fuel_grp",
+            "glazed_grp", "region_code"]       # one-hot; location comes in through the target encodings
+
+
+class MLP:
+    """A 3-layer perceptron (256-128-64) on the same features as LightGBM: numbers standardised, missing values
+    filled with the training median plus a missing flag, small categories one-hot. It predicts the gap between
+    log price and the sector x type £/m2 encoding times floor area, which is easier to learn than the price itself.
+    On a 25% sample (Nov 2026) it was weaker than LightGBM alone (57.5% vs 58.7% within 10%), but a 30/70 blend
+    beat both (59.4%)."""
+
+    def __init__(self, train: pd.DataFrame, te_cols: list[str]):
+        from sklearn.neural_network import MLPRegressor
+        from sklearn.preprocessing import OneHotEncoder, StandardScaler
+        from threadpoolctl import threadpool_limits
+        t = train.sample(min(len(train), MLP_MAX_TRAIN), random_state=SEED)
+        self.num = NUM_COLS + te_cols
+        self.med = t[self.num].median()
+        self.nan_cols = [c for c in self.num if t[c].isna().any()]
+        self.enc = OneHotEncoder(handle_unknown="ignore", sparse_output=False, dtype=np.float32).fit(t[MLP_CATS].astype(str))
+        self.sc = StandardScaler().fit(t[self.num].fillna(self.med).to_numpy(dtype=np.float32))
+        self.net = MLPRegressor(hidden_layer_sizes=(256, 128, 64), batch_size=4096, learning_rate_init=1e-3,
+                                alpha=1e-4, max_iter=40, early_stopping=True, validation_fraction=0.05,
+                                n_iter_no_change=4, random_state=SEED)
+        with threadpool_limits(config.THREADS):
+            self.net.fit(self.X(t), t.y.to_numpy() - self.base(t))
+
+    def X(self, d: pd.DataFrame) -> np.ndarray:
+        x = self.sc.transform(d[self.num].fillna(self.med).to_numpy(dtype=np.float32)).astype(np.float32)
+        return np.hstack([x, d[self.nan_cols].isna().to_numpy(dtype=np.float32), self.enc.transform(d[MLP_CATS].astype(str))])
+
+    @staticmethod
+    def base(d: pd.DataFrame) -> np.ndarray:
+        return (d.te_sector_ptype + d.log_area).to_numpy()
+
+    def predict(self, d: pd.DataFrame, chunk: int = 500_000) -> np.ndarray:
+        out = [self.net.predict(self.X(d.iloc[i:i + chunk])) for i in range(0, len(d), chunk)]
+        return np.concatenate(out) + self.base(d) if out else np.array([])
+
+
+def blend_weight(valid: pd.DataFrame, p_gbm: np.ndarray, p_mlp: np.ndarray) -> float:
+    """Share of the neural network in the blend, chosen on the validation months (median absolute % error)."""
+    ape = lambda p: np.median(np.abs(to_price(p, valid) / valid.price.to_numpy() - 1))
+    return float(min(np.linspace(0, 1, 21), key=lambda w: ape(w * p_mlp + (1 - w) * p_gbm)))
+
+
+def save_final(net: MLP, w: float) -> None:
+    import pickle
+    with open(config.WORK / "mlp_model.pkl", "wb") as f:
+        pickle.dump(net, f)
+    config.report("blend.json").write_text(json.dumps({"mlp_weight": w, "gbm_weight": round(1 - w, 2)}, indent=2))
+
+
+def load_final():
+    """The saved neural network and its blend weight, or (None, 0) if the model stage didn't make them."""
+    import pickle
+    path, wfile = config.WORK / "mlp_model.pkl", config.report("blend.json")
+    if not (path.exists() and wfile.exists()):
+        return None, 0.0
+    with open(path, "rb") as f:
+        return pickle.load(f), json.loads(wfile.read_text())["mlp_weight"]
+
+
+# ---------------------------------------------------------------- price ranges
+
+RANGE_COVER = 0.8
+
+
+def range_groups(d: pd.DataFrame) -> np.ndarray:
+    """Ranges are set separately by property type x sold before x London (errors differ between them)."""
+    return (d.ptype.astype(str) + "|" + (d.has_prev.to_numpy() == 1).astype(int).astype(str) + "|"
+            + (d.region_code.astype(str) == "E12000007").astype(int).astype(str)).to_numpy()
+
+
+def fit_ranges(valid: pd.DataFrame, pred_valid: np.ndarray, cover: float = RANGE_COVER) -> dict:
+    """Split conformal ranges: in the validation months (never used to fit the trees, only to stop them), the
+    spread of log(actual / estimate) by group. A new estimate's range is estimate x exp(those quantiles)."""
+    q = [(1 - cover) / 2, (1 + cover) / 2]
+    r = pd.DataFrame({"g": range_groups(valid), "r": valid.y.to_numpy() - pred_valid})
+    by = r.groupby("g").r.quantile(q).unstack()
+    return {"cover": cover, "all": [float(x) for x in np.quantile(r.r, q)],
+            "groups": {g: [float(row.iloc[0]), float(row.iloc[1])] for g, row in by.iterrows()}}
+
+
+def apply_ranges(rng: dict, d: pd.DataFrame, pred_log: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    g = pd.Series(range_groups(d))
+    lo = g.map({k: v[0] for k, v in rng["groups"].items()}).fillna(rng["all"][0]).to_numpy()
+    hi = g.map({k: v[1] for k, v in rng["groups"].items()}).fillna(rng["all"][1]).to_numpy()
+    return pred_log + lo, pred_log + hi
 
 
 # ---------------------------------------------------------------- evaluation
@@ -261,12 +376,30 @@ def run() -> None:
     with db.step("hedonic ridge"):
         preds["hedonic_ridge"] = hedonic_ridge(pd.concat([train, valid]), test)
     with db.step("LightGBM"):
-        preds["gbm"], imp, best_iter = gbm(train, valid, test, te_cols)
+        preds["gbm"], gbm_valid, imp, best_iter = gbm(train, valid, test, te_cols)
+    with db.step("neural network"):
+        net = MLP(train, te_cols)
+        preds["mlp"], mlp_valid = net.predict(test), net.predict(valid)
+    w = blend_weight(valid, gbm_valid, mlp_valid)
+    save_final(net, w)
+    print(f"[hpx] blend: {w:.2f} neural network + {1 - w:.2f} LightGBM (chosen on the validation months)")
+    preds["blend"] = w * preds["mlp"] + (1 - w) * preds["gbm"]
+    pred_valid = w * mlp_valid + (1 - w) * gbm_valid
     preds["prev_sale_index"] = test.log_prev_adj.values
+    rng = fit_ranges(valid, pred_valid)
+    config.report("value_ranges.json").write_text(json.dumps(rng, indent=2))
+    lo, hi = apply_ranges(rng, test, preds["blend"])
+    inside = (test.y.to_numpy() >= lo) & (test.y.to_numpy() <= hi)
+    width = np.exp(hi - lo) - 1
+    range_check = {"cover_target_pct": rng["cover"] * 100, "test_coverage_pct": round(float(inside.mean() * 100), 1),
+                   "median_width_pct": round(float(np.median(width) * 100), 1),
+                   "by_type": {t: {"coverage_pct": round(float(inside[test.ptype.values == t].mean() * 100), 1),
+                                   "median_width_pct": round(float(np.median(width[test.ptype.values == t]) * 100), 1)}
+                               for t in ["D", "S", "T", "F"]}}
 
     actual = test.price.values
     prices = {k: to_price(v, test) for k, v in preds.items()}
-    order = ["prev_sale_index", "comparables", "hedonic_ridge", "gbm"]
+    order = ["prev_sale_index", "comparables", "hedonic_ridge", "gbm", "mlp", "blend"]
 
     # One row per test sale with every model's estimate (sale-month pounds), for `python -m hpx report`.
     keep = ["transaction_id", "sale_date", "district", "ptype", "new_build", "region_code", "la_code",
@@ -280,15 +413,16 @@ def run() -> None:
     all_rows = {k: scores(actual, prices[k]) for k in order}
     rep = test.has_prev.values == 1
     rep_rows = {k: scores(actual[rep], prices[k][rep]) for k in order}
-    by_type = {f"gbm, {t}": scores(actual[test.ptype.values == t], prices["gbm"][test.ptype.values == t])
+    by_type = {f"blend, {t}": scores(actual[test.ptype.values == t], prices["blend"][test.ptype.values == t])
                for t in ["D", "S", "T", "F"]}
     london = test.region_code.values == "E12000007"
-    by_region = {"gbm, London": scores(actual[london], prices["gbm"][london]),
-                 "gbm, rest of England and Wales": scores(actual[~london], prices["gbm"][~london])}
+    by_region = {"blend, London": scores(actual[london], prices["blend"][london]),
+                 "blend, rest of England and Wales": scores(actual[~london], prices["blend"][~london])}
 
     metrics = {"train_start": TRAIN_START, "cutoff": CUTOFF, "train_rows": len(train), "valid_rows": len(valid),
                "test_rows": len(test), "gbm_best_iteration": best_iter, "all_test": all_rows,
-               "repeat_sales_subset": rep_rows, "gbm_by_type": by_type, "gbm_by_region": by_region}
+               "repeat_sales_subset": rep_rows, "gbm_by_type": by_type, "gbm_by_region": by_region,
+               "blend_mlp_weight": w, "price_range": range_check}
     config.report("metrics.json").write_text(json.dumps(metrics, indent=2))
 
     fig, ax = plt.subplots(figsize=(8, 9))
@@ -314,9 +448,16 @@ Scored on the actual sale price. MdAPE = median absolute percentage error; "with
 
 {md_table(rep_rows)}
 
-## LightGBM by property type and area
+## Final model (blend) by property type and area
 
 {md_table({**by_type, **by_region})}
+
+## Price ranges (final model)
+
+Each estimate gets an {rng["cover"]:.0%} range from the spread of errors in the validation months, by property type x sold
+before x London (split conformal; `value_ranges.json`). On the test sales {range_check["test_coverage_pct"]}% of prices fell
+inside their range; the median range is {range_check["median_width_pct"]}% wide (top over bottom). By type: {"; ".join(
+f"{t} {v['coverage_pct']}% inside, {v['median_width_pct']}% wide" for t, v in range_check["by_type"].items())}.
 
 Feature importance: `gbm_importance.png`. Repeat-sales index vs UK HPI: `rsi_vs_hpi.png`, `rsi_summary.json`.
 """, encoding="utf-8")

@@ -1,0 +1,42 @@
+# uk-house-px-anz
+
+A UK house price project: the `hpx` pipeline (Land Registry sales + EPC + UK HPI, valuation and rent models; see
+README.md and DESIGN.md) and House Map (`housemap/`), a desktop app: a map of every home in England and Wales on the
+left, a Claude Code terminal on the right that runs in this folder.
+
+British English, £, dates as dd/mm/yyyy. Keep replies short. Keep the app simple: no fancy or configurable features
+unless asked.
+
+## When you're the Claude pane in House Map
+
+- The data is `D:/House-Price-Project/work/homes.parquet` (one row per home with an EPC). Query it with DuckDB:
+  `.venv/Scripts/python -c "import duckdb; print(duckdb.sql('''SELECT ... FROM 'D:/House-Price-Project/work/homes.parquet' ''').df().to_string())"`.
+  Columns: `id` (EPC property id), `lat`, `lon`, `exact` (own OS point, else postcode centre), `postcode`, `district`,
+  `la_code` (council), `region`, `ptype` (F flat, T terraced, S semi, D detached), `beds` (studio, 1, 2, 3, 4+; from
+  EPC rooms, an estimate), `area_m2`, `build_year`, `energy` (EPC band), `floor`, `duration` (L/F), `saon`, `paon`,
+  `street`, `town`, `locality` (Price Paid address of the last sale; empty if never sold), `last_price`, `last_date`
+  (last standard market sale: category A, at least £10,000), `last_price_now` (that sale moved to Sep 2026 with the
+  local UK HPI), `last_new_build`, `n_sales` (sales of any kind), `value` (model value, Sep 2026), `value_lo`/`value_hi` (80% range), `rent_month` (model rent), `gap_pct` (value vs
+  last_price_now), `yield_pct` (gross).
+  Councils' names: `D:/House-Price-Project/work/places.parquet` (kind = 'council').
+- To show homes on the map, write `D:/House-Price-Project/work/app/picks.json`:
+  `{"title": "2-beds under £450k in Ealing, value well above last sale", "ids": ["U123", ...], "notes": {"U123": "why"}}`
+  (at most 500 ids). The map adds them as a layer and a "Claude's picks" tab within a few seconds.
+- What the numbers are: model estimates from public data, not valuations or asking prices. The gap compares the model's
+  value with the last sale moved to today by the area's index; a big gap often means work done since the sale, a
+  non-standard sale, a new-build premium paid, or a model error. Say so when it matters. There are no listings:
+  Rightmove's terms prohibit scraping, so don't fetch listing pages; the app links out to them instead.
+- Investment questions: give the data and what it shows; you're not a licensed financial adviser, so no personal advice.
+- You may change the app itself (`housemap/web.py`, `data.py`, `static/app.js`, `app.css`). The map server restarts on
+  save and the page reloads; this session keeps running. If the header says the map server isn't responding, fix it and
+  run `.venv/Scripts/python -m housemap start`.
+
+## Developing
+
+- Run: `.venv/Scripts/python -m housemap app` (or `House Map.lnk`). Servers: `web` (map, port 54331, auto-reloads)
+  and `term` (Claude pane, 54332). Leaflet 1.9.4 and xterm.js are vendored in `housemap/static/vendor/`.
+- Data: `python -m hpx homes` rebuilds `homes.parquet` and `places.parquet` (all of England and Wales; set
+  `HPX_HOMES_REGION=E12000007` for London only). The app copies them into `work/app/homes.duckdb` on first use after a
+  rebuild (about a minute).
+- Install packages only into this project's `.venv` (`pip install --no-cache-dir`); nothing global.
+- Never commit data: everything under `D:/House-Price-Project/data` and `work` stays out of git, as do EPC addresses.

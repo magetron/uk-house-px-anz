@@ -1,0 +1,271 @@
+// House Map: the map, the filters, the list of homes in view, the search box and Claude's picks.
+(() => {
+  const $ = id => document.getElementById(id);
+  const css = getComputedStyle(document.documentElement);
+  const colour = name => css.getPropertyValue(name).trim();
+  const ABOVE = colour('--above'), BELOW = colour('--below'), MID = colour('--mid'), SURFACE = colour('--surface-1');
+  const TYPES = {F: 'Flat', T: 'Terraced', S: 'Semi-detached', D: 'Detached'};
+  const KINDS = {postcode: 'postcode', district: 'postcode district', council: 'council', town: 'town', locality: 'area'};
+  const remember = (k, v) => { try { localStorage.setItem('housemap.' + k, JSON.stringify(v)); } catch (e) {} };
+  const recall = k => { try { return JSON.parse(localStorage.getItem('housemap.' + k)); } catch (e) { return null; } };
+
+  // ---------------------------------------------------------------- formatting
+  const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const mix = (a, b, t) => 'rgb(' + rgb(a).map((x, i) => Math.round(x + (rgb(b)[i] - x) * t)).join(',') + ')';
+  const gapColour = g => g == null ? null : g < 0 ? mix(MID, BELOW, Math.min(1, -g / 30)) : mix(MID, ABOVE, Math.min(1, g / 30));
+  const gbp = v => v == null ? '' : '£' + Math.round(v).toLocaleString('en-GB');
+  const short = v => v == null ? '' : v >= 1e6 ? '£' + (v / 1e6).toFixed(v >= 1e7 ? 1 : 2) + 'm' : '£' + Math.round(v / 1e3) + 'k';
+  const pct = (v, d = 1) => v == null ? '' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(d) + '%';
+  const dmy = s => s ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : '';
+  const title = s => s ? s.toLowerCase().replace(/(^|[\s,(\-'/])([a-z])/g, (m, a, b) => a + b.toUpperCase()) : '';
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+  function address(h) {
+    const paon = title(h.paon), street = title(h.street);
+    const line = paon && street ? (/\d+[a-z]?$/i.test(paon) ? paon + ' ' + street : paon + ', ' + street) : paon || street;
+    const parts = [title(h.saon), line].filter(Boolean);
+    return parts.length ? parts.join(', ') : h.postcode;   // never-sold homes: postcode only (EPC addresses are restricted)
+  }
+  const beds = b => b === 'studio' ? 'Studio' : b ? b + ' bed' : '';
+  const facts = h => [TYPES[h.ptype], beds(h.beds), h.area_m2 ? Math.round(h.area_m2) + ' m²' : '',
+                      h.build_year ? 'built ' + Math.round(h.build_year) : '', h.energy ? 'EPC ' + h.energy : ''].filter(Boolean).join(' · ');
+  const gapTag = g => g == null ? '<span class="gap" style="--dot:transparent">not sold</span>'
+                                : `<span class="gap" style="--dot:${gapColour(g)}">${pct(g)}</span>`;
+
+  // ---------------------------------------------------------------- map
+  const start = recall('view') || {lat: 51.51, lon: -0.12, zoom: 11};
+  const map = L.map('map', {preferCanvas: true}).setView([start.lat, start.lon], start.zoom);
+  L.tileLayer(TILES, {maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map);
+  const renderer = L.canvas({padding: 0.3});
+  const layer = L.layerGroup().addTo(map), picksLayer = L.layerGroup().addTo(map);
+  // The map's box changes size when the Claude pane is resized or hidden: redraw the tiles and the homes in view.
+  new ResizeObserver(() => { map.invalidateSize(); later(refresh, 300); }).observe($('mapwrap'));
+
+  // ---------------------------------------------------------------- filters
+  const chosen = {types: new Set(recall('types') || []), beds: new Set(recall('beds') || [])};
+  let place = recall('place');                        // a council, district, town or postcode chosen in the search box
+  for (const group of ['types', 'beds']) {
+    for (const b of $(group).querySelectorAll('button')) {
+      b.classList.toggle('on', chosen[group].has(b.dataset.v));
+      b.onclick = () => {
+        chosen[group].has(b.dataset.v) ? chosen[group].delete(b.dataset.v) : chosen[group].add(b.dataset.v);
+        b.classList.toggle('on');
+        remember(group, [...chosen[group]]);
+        refresh();
+      };
+    }
+  }
+  const saved = recall('filters') || {};
+  for (const id of ['vmin', 'vmax', 'gap', 'since', 'sort']) {
+    if (saved[id] != null) $(id).value = saved[id];
+    $(id).addEventListener(id.startsWith('v') ? 'input' : 'change', () => {
+      remember('filters', Object.fromEntries(['vmin', 'vmax', 'gap', 'since', 'sort'].map(k => [k, $(k).value])));
+      later(refresh, id.startsWith('v') ? 500 : 0);
+    });
+  }
+  $('extreme').checked = !!recall('extreme');
+  $('extreme').onchange = () => { remember('extreme', $('extreme').checked); refresh(); };
+  const money = s => {
+    s = s.replace(/[£,\s]/g, '').toLowerCase();
+    const m = s.endsWith('k') ? 1e3 : s.endsWith('m') ? 1e6 : 1;
+    const n = parseFloat(m > 1 ? s.slice(0, -1) : s);
+    return isFinite(n) ? n * m : null;
+  };
+  function params() {
+    const b = map.getBounds();
+    const p = new URLSearchParams({bbox: [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].map(x => x.toFixed(5)).join(','),
+                                   zoom: map.getZoom(), sort: $('sort').value});
+    if (chosen.types.size) p.set('types', [...chosen.types].join(','));
+    if (chosen.beds.size) p.set('beds', [...chosen.beds].join(','));
+    const vmin = money($('vmin').value), vmax = money($('vmax').value);
+    if (vmin != null) p.set('vmin', vmin);
+    if (vmax != null) p.set('vmax', vmax);
+    if ($('gap').value) p.set('gap', $('gap').value);
+    if ($('since').value) p.set('since', $('since').value);
+    if ($('extreme').checked) p.set('extreme', '1');
+    if (place) p.set('place', place.kind + ':' + place.code);
+    return p;
+  }
+  let timer = null;
+  const later = (f, ms) => { clearTimeout(timer); timer = setTimeout(f, ms); };
+
+  // ---------------------------------------------------------------- drawing
+  let seq = 0, tab = 'view', viewHomes = [], picks = {title: '', homes: []}, keepList = false;
+  async function refresh() {
+    const mine = ++seq, p = params(), sameList = keepList;
+    keepList = false;
+    remember('view', {lat: map.getCenter().lat, lon: map.getCenter().lng, zoom: map.getZoom()});
+    $('summary').textContent = 'Loading…';
+    try {
+      const [m, l] = await Promise.all([fetch('/api/map?' + p).then(r => r.json()),
+                                        sameList ? {homes: viewHomes} : fetch('/api/list?' + p).then(r => r.json())]);
+      if (mine !== seq) return;
+      draw(m);
+      if (sameList) return;
+      viewHomes = l.homes;
+      const total = m.level === 'homes' ? m.count : m.areas.reduce((s, a) => s + a.homes, 0);
+      const label = $('sort').selectedOptions[0].textContent.toLowerCase();
+      $('summary').textContent = (place ? `List: all of ${placeName(place)}. ` : '') + `${total.toLocaleString('en-GB')} homes match in view` +
+        (m.level === 'homes' && m.count > m.id.length ? ` (map shows ${m.id.length.toLocaleString('en-GB')})` : '') +
+        (m.level === 'areas' ? ' · zoom in to see each home' : '') + ` · list: top ${viewHomes.length} by ${label}`;
+      if (tab === 'view') list(viewHomes);
+    } catch (e) {
+      if (mine === seq) $('summary').textContent = 'Could not load: ' + e;
+    }
+  }
+  function draw(m) {
+    layer.clearLayers();
+    if (m.level === 'areas') {
+      const scale = map.getZoom() <= 9 ? 0.06 : map.getZoom() <= 12 ? 0.12 : 0.3;
+      for (const a of m.areas) {
+        L.circleMarker([a.lat, a.lon], {renderer, radius: Math.max(4, Math.min(28, Math.sqrt(a.homes) * scale)),
+                                        fillColor: gapColour(a.gap) || MID, fillOpacity: 0.8, color: SURFACE, weight: 1.5})
+          .bindTooltip(`<b>${esc(a.area)}</b><br>${a.homes.toLocaleString('en-GB')} homes · median value ${short(a.value)}<br>` +
+                       (a.gap == null ? 'none sold since 1995' : `median gap ${pct(a.gap)} (${a.sold.toLocaleString('en-GB')} sold)`) +
+                       (a.yld ? ` · yield ${a.yld.toFixed(1)}%` : ''))
+          .on('click', () => map.setView([a.lat, a.lon], map.getZoom() <= 12 ? 14 : 16))
+          .addTo(layer);
+      }
+      return;
+    }
+    const r = map.getZoom() >= 17 ? 7 : 5;
+    for (let i = 0; i < m.id.length; i++) {
+      const c = gapColour(m.gap[i]);
+      L.circleMarker([m.lat[i], m.lon[i]], {renderer, radius: r, fillColor: c || SURFACE, fillOpacity: c ? 0.9 : 0.6,
+                                             color: c ? SURFACE : colour('--muted'), weight: 1.5})
+        .bindTooltip(`${TYPES[m.ptype[i]]} · ${short(m.value[i])}` + (m.gap[i] == null ? '' : ' · ' + pct(m.gap[i])))
+        .on('click', e => openHome(m.id[i], e.latlng))
+        .addTo(layer);
+    }
+  }
+  function list(homes, notes) {
+    const ol = $('list');
+    ol.innerHTML = homes.map((h, i) => `<li data-i="${i}">
+      <div class="top"><span class="addr">${esc(address(h))}</span>${gapTag(h.gap_pct)}</div>
+      <div class="meta">${esc(facts(h))}</div>
+      <div class="money">Value ${short(h.value)}` + (h.last_price ? ` · sold ${gbp(h.last_price)} in ${h.last_date.slice(0, 4)} → ${short(h.last_price_now)} today` : '') + `</div>
+      <div class="money">Rent ${gbp(h.rent_month)}/mo · yield ${h.yield_pct ? h.yield_pct.toFixed(1) + '%' : '–'}</div>` +
+      (h.note ? `<div class="note">${esc(h.note)}</div>` : '') + '</li>').join('') ||
+      '<li class="meta">No homes match. Try fewer filters or zoom out.</li>';
+    for (const li of ol.querySelectorAll('li[data-i]')) {
+      li.onclick = () => {
+        const h = homes[+li.dataset.i];
+        ol.querySelectorAll('li.on').forEach(x => x.classList.remove('on'));
+        li.classList.add('on');
+        keepList = true;                              // moving to the home keeps this list
+        map.setView([h.lat, h.lon], Math.max(map.getZoom(), 17));
+        openHome(h.id, L.latLng(h.lat, h.lon));
+      };
+    }
+  }
+
+  // ---------------------------------------------------------------- one home
+  function links(h) {
+    const pc = h.postcode, slug = pc.toLowerCase().replace(' ', '-'), ll = h.lat.toFixed(6) + '%2C' + h.lon.toFixed(6);
+    const a = (href, text) => `<a href="${href}" target="_blank" rel="noopener">${text}</a>`;
+    return `<div class="links">
+      <span>Rightmove: ${a(`https://www.rightmove.co.uk/property-for-sale/search.html?searchLocation=${encodeURIComponent(pc)}&useLocationIdentifier=false&radius=0.25`, 'for sale nearby')},
+        ${a(`https://www.rightmove.co.uk/house-prices/${slug}.html`, 'sold prices')}</span>
+      <span>Zoopla: ${a(`https://www.zoopla.co.uk/for-sale/property/${slug}/?q=${encodeURIComponent(pc)}&radius=0.25`, 'for sale nearby')}</span>
+      <span>Google: ${a(`https://www.google.com/maps/search/?api=1&query=${ll}`, 'map')}, ${a(`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${ll}`, 'Street View')}</span>
+    </div>`;
+  }
+  async function openHome(id, latlng) {
+    const h = await fetch('/api/home/' + encodeURIComponent(id)).then(r => r.json());
+    const warn = [];
+    if (!h.exact) warn.push('Placed at the centre of its postcode (no exact OS point).');
+    if (h.last_date && +h.last_date.slice(0, 4) < 2005) warn.push('Last sale was long ago: the gap may reflect work done since.');
+    else if (h.gap_pct > 40) warn.push('Sold far below the model\'s value: check for a part share (shared ownership), a short lease, '
+                                        + 'a sale between relatives, or work done since.');
+    if (h.last_new_build === 1 && h.gap_pct < -10) warn.push('Bought new: new-build prices often include a premium that resales don\'t get.');
+    const sale = h.last_price ? `<tr><td>Last sale</td><td class="num">${gbp(h.last_price)} · ${dmy(h.last_date)}${h.last_new_build === 1 ? ' · new build' : ''}</td></tr>
+      <tr><td>Last sale in today's money</td><td class="num">${gbp(h.last_price_now)}</td></tr>
+      <tr><td>Gap (value vs that)</td><td class="num">${gapTag(h.gap_pct)}</td></tr>` : '<tr><td>Last sale</td><td class="num">no standard sale since 1995</td></tr>';
+    L.popup({maxWidth: 380}).setLatLng(latlng).setContent(`<div class="pop">
+      <h3>${esc(address(h))}${h.saon || h.paon ? ', ' + esc(h.postcode) : ''}</h3>
+      <div class="meta">${esc(facts(h))}${h.floor != null && h.ptype === 'F' ? ' · floor ' + h.floor : ''}${h.duration === 'L' ? ' · leasehold' : h.duration === 'F' ? ' · freehold' : ''}</div>
+      <table><tr><td>Model value, Sep 2026</td><td class="num"><b>${gbp(h.value)}</b></td></tr>
+      ${h.value_lo ? `<tr><td>Likely range (80%)</td><td class="num">${short(h.value_lo)} to ${short(h.value_hi)}</td></tr>` : ''}${sale}
+      <tr><td>Rent (model)</td><td class="num">${gbp(h.rent_month)}/month · ${h.yield_pct ? h.yield_pct.toFixed(1) : '–'}% gross</td></tr></table>
+      ${warn.map(w => `<div class="warn">${esc(w)}</div>`).join('')}${links(h)}</div>`).openOn(map);
+  }
+
+  // ---------------------------------------------------------------- search
+  const q = $('q'), suggest = $('suggest');
+  let found = [], pick = 0;
+  const placeName = p => (p.kind === 'district' || p.kind === 'postcode' ? p.name : title(p.name)) + ' (' + KINDS[p.kind] + ')';
+  const showPlace = () => {
+    $('place').hidden = !place;
+    if (place) $('place').firstElementChild.textContent = placeName(place);
+  };
+  $('place').querySelector('button').onclick = () => { place = null; remember('place', null); showPlace(); refresh(); };
+  showPlace();
+  const go = p => {                                   // the chosen place filters the list and the map until cleared
+    suggest.hidden = true;
+    q.value = '';
+    place = {kind: p.kind, code: p.code, name: p.name};
+    remember('place', place);
+    showPlace();
+    map.fitBounds([[p.south, p.west], [p.north, p.east]], {maxZoom: 17});
+    later(refresh, 300);
+  };
+  const show = () => {
+    suggest.innerHTML = found.map((p, i) => `<li data-i="${i}" class="${i === pick ? 'on' : ''}">
+      <span>${esc(p.kind === 'district' || p.kind === 'postcode' ? p.name : title(p.name))}</span>
+      <small>${KINDS[p.kind]} · ${p.homes.toLocaleString('en-GB')} homes</small></li>`).join('');
+    suggest.hidden = !found.length;
+    suggest.querySelectorAll('li').forEach(li => li.onmousedown = () => go(found[+li.dataset.i]));
+  };
+  q.addEventListener('input', () => later(async () => {
+    found = q.value.trim().length < 2 ? [] : await fetch('/api/places?q=' + encodeURIComponent(q.value)).then(r => r.json());
+    pick = 0;
+    show();
+  }, 200));
+  q.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { pick = (pick + (e.key === 'ArrowDown' ? 1 : found.length - 1)) % Math.max(found.length, 1); show(); e.preventDefault(); }
+    if (e.key === 'Enter' && found.length) go(found[pick]);
+    if (e.key === 'Escape') suggest.hidden = true;
+  });
+  q.addEventListener('blur', () => setTimeout(() => { suggest.hidden = true; }, 150));
+
+  // ---------------------------------------------------------------- tabs and Claude's picks
+  const tabs = document.querySelectorAll('#tabs button');
+  const setTab = t => {
+    tab = t;
+    tabs.forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+    t === 'picks' ? list(picks.homes) : list(viewHomes);
+    if (t === 'picks') $('summary').textContent = picks.title + ` · ${picks.homes.length} homes`;
+    else refresh();
+  };
+  tabs.forEach(b => b.onclick = () => setTab(b.dataset.tab));
+  async function loadPicks(fly) {
+    picks = await fetch('/api/picks').then(r => r.json());
+    picksLayer.clearLayers();
+    tabs[1].hidden = !picks.homes.length;
+    for (const h of picks.homes) {
+      L.circleMarker([h.lat, h.lon], {radius: 9, fillColor: gapColour(h.gap_pct) || SURFACE, fillOpacity: 0.95,
+                                      color: colour('--text-primary'), weight: 2.5})
+        .bindTooltip('Claude: ' + esc(address(h)) + (h.note ? '<br>' + esc(h.note) : ''))
+        .on('click', e => openHome(h.id, e.latlng)).addTo(picksLayer);
+    }
+    if (fly && picks.homes.length) {
+      map.fitBounds(L.latLngBounds(picks.homes.map(h => [h.lat, h.lon])).pad(0.2), {maxZoom: 16});
+      setTab('picks');
+    } else if (!picks.homes.length && tab === 'picks') setTab('view');
+  }
+
+  // ---------------------------------------------------------------- keep in step with the server
+  let version = null;
+  async function poll() {
+    try {
+      const v = await (await fetch('/api/version')).json();
+      $('down').hidden = true;
+      if (version && v.v !== version.v) return location.reload();     // code changed
+      if (version && v.data !== version.data) refresh();               // homes rebuilt
+      if (!version || v.picks !== version.picks) loadPicks(version !== null);
+      version = v;
+    } catch (e) { $('down').hidden = false; }
+  }
+  map.on('moveend', () => { if (tab === 'view') later(refresh, 250); });
+  refresh();
+  poll(); setInterval(poll, 4000);
+})();

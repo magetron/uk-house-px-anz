@@ -14,10 +14,10 @@ import numpy as np
 import pandas as pd
 
 from . import config, db, models
-from .models import CAT_COLS, NUM_COLS, TE_LEVELS
+from .models import BASE_TE_LEVELS, CAT_COLS, NUM_COLS, TE_LEVELS
 
 LONDON = "E12000007"
-FINE_LEVELS = TE_LEVELS + [("postcode",), ("building",)]
+FINE_LEVELS = TE_LEVELS                 # the national model now has postcode and block levels too
 ROUNDS = 8000
 TYPES = {"D": "Detached", "S": "Semi", "T": "Terrace", "F": "Flat"}
 NAMES = {"national": "National model", "national_finetuned": "National + London fine-tune",
@@ -62,7 +62,7 @@ def run() -> None:
     del n_tr, n_va
 
     with db.step("London-only model"):
-        p, te_l, m, _ = london_only(london, TE_LEVELS)
+        p, te_l, m, _ = london_only(london, BASE_TE_LEVELS)
         preds["london_only"], iters["london_only"] = p, m.best_iteration
     with db.step("London-only model with postcode and block-of-flats prices"):
         p, te_f, m, f = london_only(london, FINE_LEVELS)

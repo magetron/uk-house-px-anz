@@ -30,7 +30,6 @@ from __future__ import annotations
 
 import json
 
-import lightgbm as lgb
 import matplotlib
 
 matplotlib.use("Agg")
@@ -38,10 +37,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from . import config, db, models
+from . import config, db, homes
 from . import report as rp
 from .config import posix
-from .models import CAT_COLS, NUM_COLS
 
 CERT_YEARS = 10
 MIN_CELL = 30            # homes (ours) and rents (ONS, where counted) needed to score a group
@@ -62,11 +60,6 @@ LONDON = "E12000007"
 VALUE_BANDS = [0, 300e3, 500e3, 750e3, 1e6, 2e6, np.inf]
 VALUE_LABELS = ["under £300k", "£300k-500k", "£500k-750k", "£750k-1m", "£1m-2m", "£2m+"]
 RENTS = config.DATA / "rents"
-EPC_COLS = ["epc_prop_id", "postcode", "certificate_number", "lodgement_date", "total_floor_area",
-            "number_habitable_rooms", "number_heated_rooms", "property_type", "built_form", "build_year_est",
-            "current_energy_rating", "current_energy_efficiency", "tenure", "floor_level", "flat_top_storey",
-            "flat_storey_count", "extension_count", "number_open_fireplaces", "main_fuel", "mains_gas_flag",
-            "glazed_type", "floor_height", "multi_glaze_proportion", "local_authority", "region"]
 
 
 # ---------------------------------------------------------------- ONS / VOA tables
@@ -134,81 +127,6 @@ def london_quartiles() -> pd.DataFrame:
                          "key": d["Bedroom Category"].map(keys), "n": num("Count of rents"),
                          "lq": num("Lower quartile"), "med": num("Median"),
                          "uq": num("Upper quartile")}).dropna(subset=["med", "key"])
-
-
-# ---------------------------------------------------------------- rented homes and their values
-
-def load_stock(con, ref: pd.Timestamp) -> pd.DataFrame:
-    epc, match, sales = (posix(config.work(n)) for n in ("epc", "match", "sales"))
-    sample = "" if models.SAMPLE_PCT >= 100 else f"AND hash(epc_prop_id) % 100 < {models.SAMPLE_PCT}"
-    return con.sql(f"""
-        WITH latest AS (
-          SELECT {', '.join(EPC_COLS)} FROM '{epc}'
-          WHERE postcode LIKE '% %' {sample}
-          QUALIFY row_number() OVER (PARTITION BY epc_prop_id ORDER BY lodgement_date DESC, certificate_number DESC) = 1
-        ), stock AS (
-          SELECT * FROM latest
-          WHERE lower(tenure) = 'rented (private)'
-            AND lodgement_date >= DATE '{ref:%Y-%m-%d}' - INTERVAL {CERT_YEARS} YEAR
-            AND total_floor_area BETWEEN 15 AND 1500
-        ), pc_la AS (            -- current council codes by postcode, from recent certificates
-          SELECT postcode, mode(local_authority) AS la_now FROM '{epc}'
-          WHERE lodgement_date >= DATE '2024-01-01' GROUP BY postcode
-        ), last_sale AS (
-          SELECT m.epc_prop_id, max_by(s.ptype, s.sale_date) AS sale_ptype,
-                 max_by(s.duration, s.sale_date) AS sale_duration,
-                 max_by(s.price_adj, s.sale_date) AS last_price_adj, max(s.sale_date) AS last_sale_date
-          FROM '{match}' m JOIN '{sales}' s USING (property_id)
-          GROUP BY m.epc_prop_id
-        )
-        SELECT st.*, coalesce(p.la_now, st.local_authority) AS la_rent, st.local_authority AS la_code,
-               CASE WHEN st.region = 'W99999999' THEN 'W92000004' ELSE st.region END AS region_code,
-               ls.sale_ptype, ls.sale_duration, ls.last_price_adj, ls.last_sale_date
-        FROM stock st LEFT JOIN pc_la p USING (postcode) LEFT JOIN last_sale ls USING (epc_prop_id)
-    """).df()
-
-
-def features(st: pd.DataFrame, ref: pd.Timestamp, keep_fuel: set, keep_glaze: set) -> pd.DataFrame:
-    """The model stage's features for homes that are not being sold (valued at the reference month)."""
-    num = ["total_floor_area", "number_habitable_rooms", "number_heated_rooms", "build_year_est",
-           "current_energy_efficiency", "flat_storey_count", "extension_count", "number_open_fireplaces",
-           "floor_height", "multi_glaze_proportion", "last_price_adj"]
-    for c in num:
-        st[c] = pd.to_numeric(st[c], errors="coerce").astype("float64")
-    pt = st.property_type.astype("string").str.lower()
-    bf = st.built_form.astype("string").str.lower()
-    epc_type = np.select([pt.isin(["flat", "maisonette"]).fillna(False).to_numpy(),
-                          bf.eq("detached").fillna(False).to_numpy(),
-                          bf.eq("semi-detached").fillna(False).to_numpy(),
-                          bf.str.contains("terrace").fillna(False).to_numpy()],
-                         ["F", "D", "S", "T"], default="")
-    sale_pt = st.sale_ptype.astype("string")
-    st["ptype"] = np.where(sale_pt.isin(list("DSTF")).fillna(False).to_numpy(), sale_pt.fillna(""), epc_type)
-    st = st[(st.ptype != "") & ~pt.eq("park home").fillna(False).to_numpy()].copy()
-    st["duration"] = st.sale_duration.astype("string").fillna(pd.Series(np.where(st.ptype == "F", "L", "F"),
-                                                                        index=st.index))
-    days = lambda d: (ref - pd.to_datetime(d)).dt.days / 365.25
-    st["new_build"], st["cert_before"] = 0.0, 1.0
-    st["cert_age_years"] = days(st.lodgement_date)
-    st["t_years"] = (ref - pd.Timestamp("1995-01-01")).days / 365.25
-    st["has_prev"] = st.last_price_adj.notna().astype("float64")
-    st["log_prev_adj"] = np.log(st.last_price_adj.where(st.last_price_adj >= 10000))
-    st["years_since_prev"] = days(st.last_sale_date)
-    same = (st.sale_ptype.astype("string") == st.ptype).fillna(False).astype("float64")
-    st["prev_same_ptype"] = same.where(st.has_prev == 1)
-    pc = st.postcode.astype("string")
-    st["area"] = pc.str.extract(r"^([A-Z]{1,2})", expand=False)
-    st["district"] = pc.str.split(" ").str[0]
-    st["sector"] = st.district + " " + pc.str.split(" ").str[1].str[0]
-    st["log_area"] = np.log(st.total_floor_area)
-    st["area_per_room"] = st.total_floor_area / st.number_habitable_rooms.where(st.number_habitable_rooms > 0)
-    st["floor_num"] = models.parse_floor(st.floor_level)
-    st["flat_top"] = st.flat_top_storey.astype("string").map({"Y": 1.0, "N": 0.0}).astype("float64")
-    st["mains_gas"] = st.mains_gas_flag.astype("string").map({"Y": 1.0, "N": 0.0}).astype("float64")
-    for src, dst, keep in (("main_fuel", "main_fuel_grp", keep_fuel), ("glazed_type", "glazed_grp", keep_glaze)):
-        s = st[src].astype("string").str.lower().str.strip()
-        st[dst] = s.where(s.isin(keep), "other").fillna("missing")
-    return st
 
 
 # ---------------------------------------------------------------- model
@@ -340,37 +258,23 @@ def run() -> None:
     t = read_pipr()
     levels, index = pipr_levels(t, ref), pipr_index(t)
 
-    with db.step("national model features (as in the model stage)"):
-        df = models.load(con)
-        keep_fuel = set(df.main_fuel_grp.unique()) - {"other", "missing"}
-        keep_glaze = set(df.glazed_grp.unique()) - {"other", "missing"}
-        train, _, _ = models.split(df)
-        del df
+    with db.step("training sales and the saved model"):
+        valuer = homes.Valuer(con)
     with db.step("rented homes and their last sale"):
-        st = features(load_stock(con, ref), ref, keep_fuel, keep_glaze)
-    print(f"[hpx] privately rented homes: {len(st):,}")
-
+        raw = homes.load_homes(con, ref, "AND lower(tenure) = 'rented (private)'", cert_years=CERT_YEARS)
     with db.step("value every rented home with the national LightGBM"):
-        te_cols = models.target_encode(train, [st])
-        # EPCs count habitable rooms, not bedrooms. Flats and small houses: rooms - 1 (one living room);
-        # houses with 4+ rooms: rooms - 2 (living + dining). This rule matches the ONS bedroom mix of
-        # English rents (Sep 2026) far better than rooms - 1, which put 27% of homes in 4+ beds vs ONS 7.5%.
-        rooms = st.number_habitable_rooms.to_numpy(dtype=float)
-        bedrooms = np.where((st.ptype.to_numpy() != "F") & (rooms >= 4), rooms - 2, rooms - 1)
-        meta = pd.DataFrame({
-            "la_rent": st.la_rent.astype("string").to_numpy(dtype=object),
-            "region": st.region_code.astype("string").to_numpy(dtype=object),
-            "ptype": st.ptype.astype("string").to_numpy(dtype=object),
-            "district": st.district.astype("string").to_numpy(dtype=object),
-            "area_m2": st.total_floor_area.to_numpy(),
-            "beds": pd.cut(bedrooms, [-np.inf, 1, 2, 3, np.inf], labels=BEDS).astype(object),
-            "beds_fine": pd.cut(bedrooms, [-np.inf, 0, 1, 2, 3, np.inf], labels=["studio"] + BEDS).astype(object)})
-        models.set_categories(train, [st])
-        del train
-        feats = NUM_COLS + te_cols + CAT_COLS
-        booster = lgb.Booster(model_file=str(config.WORK / "gbm_model.txt"))
-        meta["value"] = np.exp(booster.predict(st[feats]))       # reference-month pounds
-        del st
+        st = valuer(raw, ref)
+        del raw, valuer
+    print(f"[hpx] privately rented homes: {len(st):,}")
+    meta = pd.DataFrame({
+        "la_rent": st.la_rent.astype("string").to_numpy(dtype=object),
+        "region": st.region_code.astype("string").to_numpy(dtype=object),
+        "ptype": st.ptype.astype("string").to_numpy(dtype=object),
+        "district": st.district.astype("string").to_numpy(dtype=object),
+        "area_m2": st.total_floor_area.to_numpy(),
+        "beds": st.beds.to_numpy(dtype=object), "beds_fine": st.beds_fine.to_numpy(dtype=object),
+        "value": st.value.to_numpy()})                       # reference-month pounds
+    del st
 
     anchor, area_used = lookup(meta, "ptype", levels)
     ok = np.isfinite(anchor)

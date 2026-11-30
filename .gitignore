@@ -12,3 +12,7 @@ __pycache__/
 *.duckdb
 data/
 work/
+
+# House Map shortcut (made per PC by `python -m housemap shortcut`)
+*.lnk
+_dl/

@@ -1,7 +1,7 @@
 {
   "ladder_repeat_sales_within10": {
-    "gbm": 61.8,
-    "hedonic_ridge": 44.9,
+    "final": 63.8,
+    "hedonic_ridge": 44.8,
     "comparables": 40.1,
     "prev_sale_index": 49.9
   },
@@ -9,125 +9,125 @@
     {
       "band": "< \u00a3100k",
       "sales": 41419,
-      "w10": 27.9,
-      "bias": 19.0
+      "w10": 30.7,
+      "bias": 15.9
     },
     {
       "band": "\u00a3100\u2013150k",
       "sales": 103323,
-      "w10": 46.1,
-      "bias": 3.4
+      "w10": 48.9,
+      "bias": 2.6
     },
     {
       "band": "\u00a3150\u2013200k",
       "sales": 161038,
-      "w10": 56.0,
-      "bias": 1.3
+      "w10": 58.3,
+      "bias": 1.0
     },
     {
       "band": "\u00a3200\u2013250k",
       "sales": 169837,
-      "w10": 61.5,
-      "bias": -0.2
+      "w10": 63.5,
+      "bias": -0.5
     },
     {
       "band": "\u00a3250\u2013300k",
       "sales": 163053,
-      "w10": 64.4,
-      "bias": -0.3
+      "w10": 66.1,
+      "bias": -0.7
     },
     {
       "band": "\u00a3300\u2013400k",
       "sales": 242635,
-      "w10": 65.8,
-      "bias": -0.6
+      "w10": 67.4,
+      "bias": -1.0
     },
     {
       "band": "\u00a3400\u2013500k",
       "sales": 148061,
-      "w10": 64.6,
-      "bias": -1.1
+      "w10": 65.9,
+      "bias": -1.5
     },
     {
       "band": "\u00a3500\u2013750k",
       "sales": 147100,
-      "w10": 59.6,
-      "bias": -2.2
+      "w10": 61.0,
+      "bias": -2.5
     },
     {
       "band": "\u00a3750k\u20131m",
       "sales": 46606,
-      "w10": 53.1,
-      "bias": -3.2
+      "w10": 54.7,
+      "bias": -3.3
     },
     {
       "band": "\u00a31m +",
       "sales": 34845,
-      "w10": 43.7,
-      "bias": -6.1
+      "w10": 45.5,
+      "bias": -6.0
     }
   ],
   "by_region": [
     {
       "region": "North East",
       "sales": 59118,
-      "w10": 51.4,
-      "mdape": 9.6
+      "w10": 54.0,
+      "mdape": 9.0
     },
     {
       "region": "Wales",
       "sales": 64236,
-      "w10": 53.1,
-      "mdape": 9.3
+      "w10": 54.9,
+      "mdape": 8.8
     },
     {
       "region": "North West",
       "sales": 161805,
-      "w10": 54.8,
-      "mdape": 8.9
+      "w10": 56.3,
+      "mdape": 8.6
     },
     {
       "region": "Yorkshire & Humber",
       "sales": 120354,
-      "w10": 55.9,
-      "mdape": 8.7
-    },
-    {
-      "region": "London",
-      "sales": 128521,
       "w10": 58.1,
       "mdape": 8.2
     },
     {
+      "region": "London",
+      "sales": 128521,
+      "w10": 59.5,
+      "mdape": 7.9
+    },
+    {
       "region": "West Midlands",
       "sales": 115657,
-      "w10": 59.4,
-      "mdape": 8.0
+      "w10": 60.9,
+      "mdape": 7.7
     },
     {
       "region": "South West",
       "sales": 138759,
-      "w10": 59.8,
-      "mdape": 7.9
+      "w10": 61.8,
+      "mdape": 7.5
     },
     {
       "region": "East Midlands",
       "sales": 113264,
-      "w10": 61.6,
-      "mdape": 7.5
+      "w10": 63.2,
+      "mdape": 7.2
     },
     {
       "region": "South East",
       "sales": 211036,
-      "w10": 62.7,
-      "mdape": 7.3
+      "w10": 64.8,
+      "mdape": 7.0
     },
     {
       "region": "East of England",
       "sales": 145167,
-      "w10": 64.1,
-      "mdape": 7.1
+      "w10": 65.9,
+      "mdape": 6.8
     }
   ],
-  "overall_within10": 59.0
+  "overall_within10": 60.8
 }

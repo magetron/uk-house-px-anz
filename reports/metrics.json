@@ -4,7 +4,7 @@
   "train_rows": 8000000,
   "valid_rows": 215802,
   "test_rows": 1257917,
-  "gbm_best_iteration": 3000,
+  "gbm_best_iteration": 5767,
   "all_test": {
     "prev_sale_index": {
       "n": 931073,
@@ -18,21 +18,35 @@
       "MdAPE_pct": 13.07,
       "PPE10_pct": 39.9,
       "PPE20_pct": 67.9,
-      "median_bias_pct": 1.45
+      "median_bias_pct": 1.46
     },
     "hedonic_ridge": {
       "n": 1257917,
-      "MdAPE_pct": 11.51,
-      "PPE10_pct": 44.4,
-      "PPE20_pct": 73.6,
-      "median_bias_pct": -0.52
+      "MdAPE_pct": 11.55,
+      "PPE10_pct": 44.3,
+      "PPE20_pct": 73.5,
+      "median_bias_pct": -0.57
     },
     "gbm": {
       "n": 1257917,
-      "MdAPE_pct": 8.02,
-      "PPE10_pct": 59.0,
-      "PPE20_pct": 85.0,
-      "median_bias_pct": -0.21
+      "MdAPE_pct": 7.77,
+      "PPE10_pct": 60.4,
+      "PPE20_pct": 86.1,
+      "median_bias_pct": -0.54
+    },
+    "mlp": {
+      "n": 1257917,
+      "MdAPE_pct": 8.11,
+      "PPE10_pct": 58.6,
+      "PPE20_pct": 85.1,
+      "median_bias_pct": -0.75
+    },
+    "blend": {
+      "n": 1257917,
+      "MdAPE_pct": 7.68,
+      "PPE10_pct": 60.8,
+      "PPE20_pct": 86.3,
+      "median_bias_pct": -0.6
     }
   },
   "repeat_sales_subset": {
@@ -52,63 +66,101 @@
     },
     "hedonic_ridge": {
       "n": 932078,
-      "MdAPE_pct": 11.35,
-      "PPE10_pct": 44.9,
-      "PPE20_pct": 74.7,
+      "MdAPE_pct": 11.39,
+      "PPE10_pct": 44.8,
+      "PPE20_pct": 74.5,
       "median_bias_pct": -1.61
     },
     "gbm": {
       "n": 932078,
-      "MdAPE_pct": 7.52,
-      "PPE10_pct": 61.8,
-      "PPE20_pct": 87.2,
-      "median_bias_pct": -0.14
+      "MdAPE_pct": 7.27,
+      "PPE10_pct": 63.3,
+      "PPE20_pct": 88.4,
+      "median_bias_pct": -0.43
+    },
+    "mlp": {
+      "n": 932078,
+      "MdAPE_pct": 7.58,
+      "PPE10_pct": 61.6,
+      "PPE20_pct": 87.6,
+      "median_bias_pct": -0.67
+    },
+    "blend": {
+      "n": 932078,
+      "MdAPE_pct": 7.19,
+      "PPE10_pct": 63.7,
+      "PPE20_pct": 88.7,
+      "median_bias_pct": -0.49
     }
   },
   "gbm_by_type": {
-    "gbm, D": {
+    "blend, D": {
       "n": 324621,
-      "MdAPE_pct": 8.01,
-      "PPE10_pct": 59.0,
-      "PPE20_pct": 85.1,
-      "median_bias_pct": 0.64
+      "MdAPE_pct": 7.75,
+      "PPE10_pct": 60.5,
+      "PPE20_pct": 86.4,
+      "median_bias_pct": 0.31
     },
-    "gbm, S": {
+    "blend, S": {
       "n": 385043,
-      "MdAPE_pct": 7.57,
-      "PPE10_pct": 61.5,
-      "PPE20_pct": 87.1,
-      "median_bias_pct": 0.04
+      "MdAPE_pct": 7.24,
+      "PPE10_pct": 63.5,
+      "PPE20_pct": 88.7,
+      "median_bias_pct": -0.47
     },
-    "gbm, T": {
+    "blend, T": {
       "n": 350463,
-      "MdAPE_pct": 7.8,
-      "PPE10_pct": 60.0,
-      "PPE20_pct": 85.3,
-      "median_bias_pct": -0.3
+      "MdAPE_pct": 7.43,
+      "PPE10_pct": 62.1,
+      "PPE20_pct": 87.0,
+      "median_bias_pct": -0.71
     },
-    "gbm, F": {
+    "blend, F": {
       "n": 197790,
-      "MdAPE_pct": 9.47,
-      "PPE10_pct": 52.2,
-      "PPE20_pct": 79.9,
-      "median_bias_pct": -2.22
+      "MdAPE_pct": 9.11,
+      "PPE10_pct": 53.8,
+      "PPE20_pct": 80.4,
+      "median_bias_pct": -2.36
     }
   },
   "gbm_by_region": {
-    "gbm, London": {
+    "blend, London": {
       "n": 128521,
-      "MdAPE_pct": 8.22,
-      "PPE10_pct": 58.1,
-      "PPE20_pct": 85.0,
-      "median_bias_pct": -0.85
+      "MdAPE_pct": 7.94,
+      "PPE10_pct": 59.5,
+      "PPE20_pct": 84.8,
+      "median_bias_pct": -1.24
     },
-    "gbm, rest of England and Wales": {
+    "blend, rest of England and Wales": {
       "n": 1129396,
-      "MdAPE_pct": 8.0,
-      "PPE10_pct": 59.1,
-      "PPE20_pct": 85.0,
-      "median_bias_pct": -0.14
+      "MdAPE_pct": 7.66,
+      "PPE10_pct": 60.9,
+      "PPE20_pct": 86.5,
+      "median_bias_pct": -0.53
+    }
+  },
+  "blend_mlp_weight": 0.2,
+  "price_range": {
+    "cover_target_pct": 80.0,
+    "test_coverage_pct": 78.3,
+    "median_width_pct": 34.9,
+    "by_type": {
+      "D": {
+        "coverage_pct": 78.1,
+        "median_width_pct": 34.9
+      },
+      "S": {
+        "coverage_pct": 78.5,
+        "median_width_pct": 31.8
+      },
+      "T": {
+        "coverage_pct": 79.2,
+        "median_width_pct": 34.6
+      },
+      "F": {
+        "coverage_pct": 76.6,
+        "median_width_pct": 40.4
+      }
     }
   }
 }
