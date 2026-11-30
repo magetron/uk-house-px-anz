@@ -28,7 +28,7 @@ unless asked.
 - What the numbers are: model estimates from public data, not valuations or asking prices. The gap compares the model's
   value with the last sale moved to today by the area's index; a big gap often means work done since the sale, a
   non-standard sale, a new-build premium paid, or a model error. Say so when it matters.
-- Asking prices (optional): `D:/House-Price-Project/work/listings.parquet`, homes for sale in inner London collected
+- Asking prices (optional): `D:/House-Price-Project/work/listings.parquet`, homes for sale in Greater London collected
   outside this repo (`D:/House-Price-Project/rightmove/`) at Patrick's request, shown in the app's "For sale" tab.
   Columns: `id`, `address`, `district`, `lat`, `lon`, `ptype` (F, T, S, D, or H for a house of unstated kind),
   `subtype`, `beds`, `area_m2` (agent's figure), `tenure`, `price` (asking), `price_qualifier`, `model_value` (from
