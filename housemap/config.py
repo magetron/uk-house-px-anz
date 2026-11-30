@@ -9,6 +9,7 @@ REPO_DIR = Path(__file__).resolve().parents[1]      # the Claude pane runs here 
 APP_DIR = Path(os.environ.get("HOUSEMAP_HOME", hpx.WORK / "app"))
 HOMES = hpx.WORK / "homes.parquet"
 PLACES = hpx.WORK / "places.parquet"
+LISTINGS = hpx.WORK / "listings.parquet"           # homes for sale with asking prices, if collected (optional)
 PICKS = APP_DIR / "picks.json"                     # homes Claude has picked out, shown as their own layer
 LOG = APP_DIR / "housemap.log"
 

@@ -27,8 +27,15 @@ unless asked.
   (at most 500 ids). The map adds them as a layer and a "Claude's picks" tab within a few seconds.
 - What the numbers are: model estimates from public data, not valuations or asking prices. The gap compares the model's
   value with the last sale moved to today by the area's index; a big gap often means work done since the sale, a
-  non-standard sale, a new-build premium paid, or a model error. Say so when it matters. There are no listings:
-  Rightmove's terms prohibit scraping, so don't fetch listing pages; the app links out to them instead.
+  non-standard sale, a new-build premium paid, or a model error. Say so when it matters.
+- Asking prices (optional): `D:/House-Price-Project/work/listings.parquet`, homes for sale in inner London collected
+  outside this repo (`D:/House-Price-Project/rightmove/`) at Patrick's request, shown in the app's "For sale" tab.
+  Columns: `id`, `address`, `district`, `lat`, `lon`, `ptype` (F, T, S, D, or H for a house of unstated kind),
+  `subtype`, `beds`, `area_m2` (agent's figure), `tenure`, `price` (asking), `price_qualifier`, `model_value` (from
+  similar homes nearby, not this home), `gap_pct` (model vs asking), `usual_gap` (median for ordinary listings in the
+  district), `rel_gap_pct` (gap minus usual: positive = cheap for its area), `comps_from`, `n_comps`, flags
+  `short_lease`, `shared_ownership`, `retirement`, `auction`, `development`, `ordinary`, and `url`. Rightmove's terms
+  prohibit automated collection: don't fetch listing pages or run the collector unless Patrick asks.
 - Investment questions: give the data and what it shows; you're not a licensed financial adviser, so no personal advice.
 - You may change the app itself (`housemap/web.py`, `data.py`, `static/app.js`, `app.css`). The map server restarts on
   save and the page reloads; this session keeps running. If the header says the map server isn't responding, fix it and

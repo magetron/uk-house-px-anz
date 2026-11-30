@@ -54,6 +54,8 @@ The map shows postcode districts or sectors when zoomed out and every home at st
 between the model's value and the last sale moved to today with the local index. Last sales that look below market
 (perhaps a part share, Right to Buy or family sale) are flagged: those homes are valued without their own sales, drawn hollow, and
 left out of gap lists unless "odd sales" is ticked (DESIGN.md, "Odd last sales"). The list on the left shows the
-homes in view, sorted as chosen. Click a home for its details and links. The app runs Claude Code on the right in
+homes in view, sorted as chosen. Click a home for its details and links. If `work/listings.parquet` exists (asking
+prices, collected separately), a "For sale" tab lists the homes for sale in view, cheapest against the model for
+their area first. The app runs Claude Code on the right in
 this folder (`CLAUDE.md` tells it about the data); it can pick homes out onto the map through `work/app/picks.json`.
 Everything runs on this PC (`127.0.0.1`); nothing is published.

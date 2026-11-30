@@ -90,8 +90,11 @@
   const later = (f, ms) => { clearTimeout(timer); timer = setTimeout(f, ms); };
 
   // ---------------------------------------------------------------- drawing
-  let seq = 0, tab = 'view', viewHomes = [], picks = {title: '', homes: []}, keepList = false;
+  let seq = 0, tab = 'view', viewHomes = [], saleHomes = [], picks = {title: '', homes: []}, keepList = false;
+  const LEGEND = {view: 'Model value vs last sale, in today\'s money', sale: 'Model value vs asking price, against the area\'s usual'};
   async function refresh() {
+    $('legend').firstElementChild.textContent = LEGEND[tab] || LEGEND.view;
+    if (tab === 'sale') return refreshSale();
     const mine = ++seq, p = params(), sameList = keepList, summary = $('summary').textContent;
     keepList = false;
     remember('view', {lat: map.getCenter().lat, lon: map.getCenter().lng, zoom: map.getZoom()});
@@ -157,6 +160,80 @@
         openHome(h.id, L.latLng(h.lat, h.lon));
       };
     }
+  }
+
+  // ---------------------------------------------------------------- homes for sale (asking prices, if collected)
+  const HOUSE = {T: 'Terraced', S: 'Semi-detached', D: 'Detached', H: 'House'};
+  const saleFacts = h => [h.subtype || TYPES[h.ptype] || HOUSE[h.ptype], beds(h.beds), h.area_m2 ? Math.round(h.area_m2) + ' m²' : '',
+                          h.tenure ? title(h.tenure.replace(/_/g, ' ')) : ''].filter(Boolean).join(' · ');
+  const saleFlags = h => [h.short_lease && 'short lease', h.shared_ownership && 'shared ownership', h.retirement && 'retirement',
+                          h.auction && 'auction', h.development && 'new home'].filter(Boolean);
+  const saleTag = h => h.rel_gap_pct == null ? '<span class="gap" style="--dot:transparent">no comparison</span>'
+                                             : `<span class="gap" style="--dot:${gapColour(h.rel_gap_pct)}">${pct(h.rel_gap_pct)}</span>`;
+  async function refreshSale() {
+    const mine = ++seq, p = params(), sameList = keepList, summary = $('summary').textContent;
+    keepList = false;
+    remember('view', {lat: map.getCenter().lat, lon: map.getCenter().lng, zoom: map.getZoom()});
+    $('summary').textContent = 'Loading…';
+    try {
+      const s = await fetch('/api/listings?' + p).then(r => r.json());
+      if (mine !== seq) return;
+      layer.clearLayers();
+      for (const h of s.homes) {
+        const c = gapColour(h.rel_gap_pct);
+        L.circleMarker([h.lat, h.lon], {renderer, radius: 7, fillColor: c || SURFACE, fillOpacity: 0.95,
+                                        color: colour('--text-primary'), weight: 1.5})
+          .bindTooltip(`Asking ${short(h.price)} · model ${short(h.model_value)}` + (h.rel_gap_pct == null ? '' : ' · ' + pct(h.rel_gap_pct) + ' vs area'))
+          .on('click', e => openSale(h, e.latlng))
+          .addTo(layer);
+      }
+      if (sameList) { $('summary').textContent = summary; return; }
+      saleHomes = s.homes;
+      $('summary').textContent = `${s.count.toLocaleString('en-GB')} for sale in view` +
+        (s.count > s.homes.length ? ` (showing ${s.homes.length.toLocaleString('en-GB')})` : '') +
+        ' · cheapest against the model for their area first' +
+        ($('odd').checked ? '' : ' · short leases, shared ownership, retirement, auctions and new homes left out (tick odd sales)');
+      saleList(saleHomes);
+    } catch (e) {
+      if (mine === seq) $('summary').textContent = 'Could not load: ' + e;
+    }
+  }
+  function saleList(homes) {
+    const ol = $('list');
+    ol.innerHTML = homes.map((h, i) => `<li data-i="${i}">
+      <div class="top"><span class="addr">${esc(h.address)}</span>${saleTag(h)}</div>
+      <div class="meta">${esc(saleFacts(h))}</div>
+      <div class="money">Asking ${short(h.price)} · model ${short(h.model_value)}${h.gap_pct == null ? '' : ' (' + pct(h.gap_pct, 0) + ')'}</div>` +
+      (saleFlags(h).length ? `<div class="note">${esc(saleFlags(h).join(', '))}</div>` : '') + '</li>').join('') ||
+      '<li class="meta">Nothing for sale matches in view. Try fewer filters or move the map.</li>';
+    for (const li of ol.querySelectorAll('li[data-i]')) {
+      li.onclick = () => {
+        const h = homes[+li.dataset.i];
+        ol.querySelectorAll('li.on').forEach(x => x.classList.remove('on'));
+        li.classList.add('on');
+        keepList = true;
+        map.setView([h.lat, h.lon], Math.max(map.getZoom(), 16));
+        openSale(h, L.latLng(h.lat, h.lon));
+      };
+    }
+  }
+  function openSale(h, latlng) {
+    const ll = h.lat.toFixed(6) + '%2C' + h.lon.toFixed(6);
+    const a = (href, text) => `<a href="${href}" target="_blank" rel="noopener">${text}</a>`;
+    const from = {street: 'on its street', '200 m': 'within 200 m', '400 m': 'within 400 m'}[h.comps_from] || '';
+    L.popup({maxWidth: 400}).setLatLng(latlng).setContent(`<div class="pop">
+      <h3>${esc(h.address)}</h3>
+      <div class="meta">${esc(saleFacts(h))}${h.added_or_reduced ? ' · ' + esc(h.added_or_reduced) : ''}</div>
+      <table><tr><td>Asking price</td><td class="num"><b>${gbp(h.price)}</b>${h.price_qualifier ? ' · ' + esc(h.price_qualifier) : ''}</td></tr>
+      <tr><td>Model, from ${h.n_comps || 0} similar homes ${from}</td><td class="num">${h.model_value ? gbp(h.model_value) : '–'}</td></tr>
+      <tr><td>Model vs asking</td><td class="num">${pct(h.gap_pct)}</td></tr>
+      <tr><td>Usual for listings in ${esc(h.district)}</td><td class="num">${pct(h.usual_gap)}</td></tr>
+      <tr><td>Against the area's usual</td><td class="num">${saleTag(h)}</td></tr></table>
+      ${saleFlags(h).length ? `<div class="warn">${esc('Flagged: ' + saleFlags(h).join(', '))}</div>` : ''}
+      <div class="warn">The model compares similar homes nearby, not this one: lease length, condition and outlook are not in it.</div>
+      <div class="links"><span>${a(h.url, 'Listing')}</span>
+        <span>Google: ${a(`https://www.google.com/maps/search/?api=1&query=${ll}`, 'map')}, ${a(`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${ll}`, 'Street View')}</span></div>
+      </div>`).openOn(map);
   }
 
   // ---------------------------------------------------------------- one home
@@ -235,18 +312,20 @@
 
   // ---------------------------------------------------------------- tabs and Claude's picks
   const tabs = document.querySelectorAll('#tabs button');
+  const tabButton = t => document.querySelector(`#tabs button[data-tab="${t}"]`);
   const setTab = t => {
     tab = t;
     tabs.forEach(b => b.classList.toggle('on', b.dataset.tab === t));
-    t === 'picks' ? list(picks.homes) : list(viewHomes);
-    if (t === 'picks') $('summary').textContent = picks.title + ` · ${picks.homes.length} homes`;
-    else refresh();
+    if (t === 'picks') {
+      list(picks.homes);
+      $('summary').textContent = picks.title + ` · ${picks.homes.length} homes`;
+    } else refresh();
   };
   tabs.forEach(b => b.onclick = () => setTab(b.dataset.tab));
   async function loadPicks(fly) {
     picks = await fetch('/api/picks').then(r => r.json());
     picksLayer.clearLayers();
-    tabs[1].hidden = !picks.homes.length;
+    tabButton('picks').hidden = !picks.homes.length;
     for (const h of picks.homes) {
       L.circleMarker([h.lat, h.lon], {radius: 9, fillColor: (!h.odd_sale && gapColour(h.gap_pct)) || SURFACE, fillOpacity: 0.95,
                                       color: colour('--text-primary'), weight: 2.5})
@@ -267,11 +346,13 @@
       $('down').hidden = true;
       if (version && v.v !== version.v) return location.reload();     // code changed
       if (version && v.data !== version.data) refresh();               // homes rebuilt
+      tabButton('sale').hidden = !v.listings;                          // homes for sale, if collected
+      if (version && v.listings !== version.listings && tab === 'sale') refresh();
       if (!version || v.picks !== version.picks) loadPicks(version !== null);
       version = v;
     } catch (e) { $('down').hidden = false; }
   }
-  map.on('moveend', () => { if (tab === 'view') later(refresh, 250); });
+  map.on('moveend', () => { if (tab !== 'picks') later(refresh, 250); });
   refresh();
   poll(); setInterval(poll, 4000);
 })();

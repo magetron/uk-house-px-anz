@@ -8,7 +8,7 @@ import threading
 
 import duckdb
 
-from .config import APP_DIR, HOMES, PLACES
+from .config import APP_DIR, HOMES, LISTINGS, PLACES
 
 DB = APP_DIR / "homes.duckdb"
 SORTS = {  # key: (SQL, label shown in the app)
@@ -133,6 +133,49 @@ def homes(args, limit: int) -> list[dict]:
     rows = cur.execute(f"SELECT {LIST_COLS} FROM homes WHERE {w} ORDER BY {order} LIMIT {int(limit)}", params)
     cols = [d[0] for d in rows.description]
     return [dict(zip(cols, r)) for r in rows.fetchall()]
+
+
+SALE_COLS = ["id", "lat", "lon", "address", "district", "ptype", "subtype", "beds", "bedrooms", "bathrooms", "area_m2",
+             "tenure", "price", "price_qualifier", "model_value", "gap_pct", "usual_gap", "rel_gap_pct", "comps_from",
+             "n_comps", "shared_ownership", "retirement", "short_lease", "auction", "development", "ordinary",
+             "added_or_reduced", "agent", "url"]
+
+
+def listings_version() -> float:
+    return LISTINGS.stat().st_mtime if LISTINGS.exists() else 0.0
+
+
+def listings(args, limit: int) -> dict:
+    """Homes for sale in view (work/listings.parquet, read directly: it is small), filtered like the homes and
+    sorted by how cheap each is against the model compared with other listings in its district."""
+    if not LISTINGS.exists():
+        return {"count": 0, "homes": []}
+    bbox = [float(x) for x in args.get("bbox", "-180,-90,180,90").split(",")]
+    conds, params = ["lon BETWEEN ? AND ? AND lat BETWEEN ? AND ?"], [bbox[0], bbox[2], bbox[1], bbox[3]]
+    types = [t for t in args.get("types", "").split(",") if t in TYPES]
+    if types:
+        conds.append(f"(ptype IN ({', '.join('?' * len(types))})" + (" OR ptype = 'H')" if set(types) - {"F"} else ")"))
+        params += types
+    beds = [b for b in args.get("beds", "").split(",") if b in BEDS]
+    if beds:
+        conds.append(f"beds IN ({', '.join('?' * len(beds))})")
+        params += beds
+    for key, sql in (("vmin", "price >= ?"), ("vmax", "price <= ?")):
+        v = _num(args, key)
+        if v is not None:
+            conds.append(sql)
+            params.append(v)
+    if args.get("odd") != "1":                     # short leases, shared ownership, retirement, auctions, new homes
+        conds.append("ordinary")
+    cur = connection()
+    src = f"read_parquet('{LISTINGS.as_posix()}')"
+    w = " AND ".join(conds)
+    n = cur.execute(f"SELECT count(*) FROM {src} WHERE {w}", params).fetchone()[0]
+    have = {r[0] for r in cur.execute(f"DESCRIBE SELECT * FROM {src}").fetchall()}
+    rows = cur.execute(f"""SELECT {', '.join(c for c in SALE_COLS if c in have)} FROM {src} WHERE {w}
+                           ORDER BY rel_gap_pct DESC NULLS LAST LIMIT {int(limit)}""", params)
+    cols = [d[0] for d in rows.description]
+    return {"count": n, "homes": [dict(zip(cols, r)) for r in rows.fetchall()]}
 
 
 def markers(args, limit: int) -> dict:

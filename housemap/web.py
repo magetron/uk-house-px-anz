@@ -12,6 +12,7 @@ app = Flask(__name__, static_folder="static", static_url_path="/static")
 BOOT = str(time.time())  # new on every restart, so the page reloads after a code change
 MAX_MARKERS = 4000
 MAX_LIST = 200
+MAX_SALE = 1500
 
 PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>House Map</title>
@@ -53,7 +54,7 @@ addEventListener('keydown', e => {
   <button id="toggle" type="button">Hide Claude</button>
 </header>
 <div id="panes">
-  <aside id="side"><div id="tabs"><button data-tab="view" class="on">In view</button><button data-tab="picks" hidden>Claude's picks</button></div>
+  <aside id="side"><div id="tabs"><button data-tab="view" class="on">In view</button><button data-tab="sale" hidden>For sale</button><button data-tab="picks" hidden>Claude's picks</button></div>
     <div id="summary"></div><ol id="list"></ol></aside>
   <div id="mapwrap"><div id="map"></div>
     <div id="legend"><div>Model value vs last sale, in today's money</div><div class="bar"></div>
@@ -93,7 +94,7 @@ def page():
 @app.get("/api/version")
 def api_version():
     picks = PICKS.stat().st_mtime if PICKS.exists() else 0
-    return jsonify(v=BOOT, data=data.version(), picks=picks)
+    return jsonify(v=BOOT, data=data.version(), picks=picks, listings=data.listings_version())
 
 
 @app.get("/api/map")
@@ -108,6 +109,11 @@ def api_map():
 @app.get("/api/list")
 def api_list():
     return jsonify(homes=data.homes(request.args, MAX_LIST))
+
+
+@app.get("/api/listings")
+def api_listings():
+    return jsonify(data.listings(request.args, MAX_SALE))
 
 
 @app.get("/api/home/<home_id>")
