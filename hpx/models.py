@@ -190,7 +190,7 @@ def hedonic_ridge(train, test):
 
 GBM_PARAMS = dict(objective="huber", alpha=0.5, learning_rate=0.05, num_leaves=255, min_data_in_leaf=200,
                   feature_fraction=0.8, bagging_fraction=0.8, bagging_freq=1, lambda_l2=1.0,
-                  max_cat_to_onehot=8, cat_smooth=20, verbose=-1, seed=SEED, num_threads=os.cpu_count())
+                  max_cat_to_onehot=8, cat_smooth=20, verbose=-1, seed=SEED, num_threads=config.THREADS)
 
 
 def set_categories(train, others) -> None:

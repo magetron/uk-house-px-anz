@@ -1,24 +1,30 @@
 """Optional stage: monthly rent for every privately rented home in England and Wales.
 
 No open dataset records individual rents (Land Registry has no rent equivalent), so rents are anchored to ONS
-statistics built from Valuation Office Agency (VOA) rent officer data:
+statistics built from Valuation Office Agency (VOA) rent officer data. Councils are split in two by code; half A
+fits the few global parameters, half B is only used for testing:
 
-  fit   ONS Price Index of Private Rents (PIPR), September 2026: geometric mean rent by council x property
-        type (the anchor) and by council x bedrooms (half the councils, to fit the global parameters)
-  test  PIPR bedroom geometric means, other half of councils
-        PIPR bedroom medians (separate ONS dataset), other half of councils
-        VOA private rental market statistics Oct 2022 - Sep 2023, bedroom medians, other half (England only)
-        ONS London rents by postcode district x bedrooms, Apr 2025 - Mar 2026 (no district data used in fitting)
+  anchor  ONS Price Index of Private Rents (PIPR), Sep 2026: geometric mean rent by council x property type
+  fit     half A: PIPR bedroom geometric means; ONS bedroom lower quartile, median and upper quartile (Sep 2026);
+          ONS London rents by postcode district x bedrooms (Apr 2025 - Mar 2026), districts in half A councils
+  test    half B: the same three sources, plus VOA private rental market statistics (Oct 2022 - Sep 2023)
 
-Model, for home i in council c with property type t:
-    log rent_i = log ONS[c, t] + (beta * log v_i + gamma[bedrooms_i]) - mean over the c x t cell of the same
-so the geometric mean rent of each council x type cell equals the ONS figure, and within the cell rent rises
-with the home's value v_i (from the national LightGBM) and bedrooms. beta and gamma are fitted on half the
-councils' bedroom averages. Rents for other periods are moved with the council's PIPR index.
+Model, for home i in council c with property type t, valued at v_i by the national LightGBM:
+    loc_i  = mean log value of rented homes of type t in i's postcode district (the area's price level)
+    home_i = log v_i - loc_i                                (what sets the home apart from its area)
+    log rent_i = log ONS[c, t] + w_i - mean over the c x t cell of w, with
+    w_i = b_loc * loc_i + b_home * home_i + b_loc_hi * max(loc_i - cell mean, 0) + b_home_hi * max(home_i, 0)
+          + gamma[bedrooms_i]
+The geometric mean rent of each council x type cell equals the ONS figure. b < 1 means rent rises more slowly
+than value, so dearer areas and dearer homes get lower gross yields; the _hi terms let the slope change above
+the typical value. Matching quartiles as well as averages is what pins the slopes down: with one slope fitted to
+averages alone (the first version), every home in a cell got the same yield.
 
 Assumptions: bedrooms = EPC habitable rooms - 1, or - 2 for houses with 4+ rooms (living + dining), chosen to
-match the ONS bedroom mix of rents; studios count as 1 bed for PIPR averages, which have no studio group; a home is let if its latest EPC, lodged in the last 10 years, says
-"rented (private)"; never-sold flats are taken as leasehold and houses as freehold.
+match the ONS bedroom mix of rents; studios count as 1 bed for PIPR averages, which have no studio group; a home
+is let if its latest EPC, lodged in the last 10 years, says "rented (private)"; never-sold flats are taken as
+leasehold and houses as freehold; the spread of ONS rents within a group is close to the spread of rents that
+values explain (the model has no noise term).
 """
 from __future__ import annotations
 
@@ -38,14 +44,23 @@ from .config import posix
 from .models import CAT_COLS, NUM_COLS
 
 CERT_YEARS = 10
-MIN_CELL = 30                           # homes (ours) and rents (ONS, where counted) needed to score a cell
-BETAS = [0.0, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0]
-GAMMA_PASSES = 3
-GAMMA_STEPS = [-0.2, -0.1, -0.05, 0.05, 0.1, 0.2]          # log steps tried for each bedroom effect
+MIN_CELL = 30            # homes (ours) and rents (ONS, where counted) needed to score a group
+LOC_MIN = 30             # rented homes of a type a postcode district needs for its own price level
 BEDS = ["1", "2", "3", "4+"]
-OBJ = "mean_abs_log_err_pct"      # fitting objective: every group counts, unlike the median
+QUANT = {"lq": 0.25, "med": 0.5, "uq": 0.75}
+COARSE = [-0.2, -0.1, -0.05, 0.05, 0.1, 0.2]
+FINE = [-0.05, -0.025, 0.025, 0.05]
+MAX_PASSES = 6           # per step size
+MIN_GAIN = 0.0005        # a more complex model is kept only if it lowers the half A error by this much (0.05 pt)
+P0 = {"b_loc": 1.0, "b_home": 1.0, "b_loc_hi": 0.0, "b_home_hi": 0.0, "1": 0.0, "2": 0.0, "3": 0.0, "4+": 0.0}
+# First version (Nov 2026): one slope fitted to ONS bedroom averages only. It hit the top of its grid (1.0), so
+# every home in a council x type cell got the same yield. Kept as a row in the held-out table for comparison.
+FIRST_VERSION = {**P0, "1": 0.05, "4+": 0.05}
 TYPE_COL = {"D": "detached", "S": "semidetached", "T": "terraced", "F": "flat maisonette"}
 BED_COL = {"1": "one bed", "2": "two bed", "3": "three bed", "4+": "four or more bed"}
+LONDON = "E12000007"
+VALUE_BANDS = [0, 300e3, 500e3, 750e3, 1e6, 2e6, np.inf]
+VALUE_LABELS = ["under £300k", "£300k-500k", "£500k-750k", "£750k-1m", "£1m-2m", "£2m+"]
 RENTS = config.DATA / "rents"
 EPC_COLS = ["epc_prop_id", "postcode", "certificate_number", "lodgement_date", "total_floor_area",
             "number_habitable_rooms", "number_heated_rooms", "property_type", "built_form", "build_year_est",
@@ -54,7 +69,9 @@ EPC_COLS = ["epc_prop_id", "postcode", "certificate_number", "lodgement_date", "
             "glazed_type", "floor_height", "multi_glaze_proportion", "local_authority", "region"]
 
 
-# ---------------------------------------------------------------- ONS / VOA tables (long format: area_code, key, ons, n)
+# ---------------------------------------------------------------- ONS / VOA tables
+# Long format: area_code, key (bedrooms or type), n (rents counted; inf where not published), then statistics
+# among gm (geometric mean), lq, med, uq.
 
 def read_pipr() -> pd.DataFrame:
     f = sorted((config.DATA / "pipr").glob("PIPR-monthly-*.xlsx"))[-1]
@@ -70,7 +87,7 @@ def pipr_levels(t: pd.DataFrame, ref: pd.Timestamp) -> pd.DataFrame:
     out = pd.DataFrame({"area_code": t.area_code, "all": pd.to_numeric(t["Rental price"], errors="coerce")})
     for k, c in {**TYPE_COL, **BED_COL}.items():
         out[k] = pd.to_numeric(t[f"Rental price {c}"], errors="coerce").to_numpy()
-    out = out.melt(id_vars="area_code", var_name="key", value_name="ons").dropna()
+    out = out.melt(id_vars="area_code", var_name="key", value_name="gm").dropna()
     return out.drop_duplicates(["area_code", "key"]).assign(n=np.inf)
 
 
@@ -79,42 +96,44 @@ def pipr_index(t: pd.DataFrame) -> pd.DataFrame:
                          "idx": pd.to_numeric(t["Index"], errors="coerce")}).dropna()
 
 
-def pipr_medians(ref: pd.Timestamp) -> pd.DataFrame:
+def pipr_quartiles(ref: pd.Timestamp) -> pd.DataFrame:
+    """ONS private rent lower quartile, median and upper quartile by council x bedrooms (incl. studios)."""
     q = pd.read_excel(RENTS / "PIPR-median-quartiles-by-LA.xlsx", sheet_name="Table 1", header=2)
     q = q[pd.to_datetime(q["Time period"]) == ref]
-    cols = {c.strip().lower(): c for c in q.columns}
     labels = {"studio": "studio", "1": "one bedrooms", "2": "two bedrooms", "3": "three bedrooms",
-              "4+": "four or more bedrooms"}
+              "4+": "four or more"}
     rows = []
     for key, lab in labels.items():
-        med = next(v for k, v in cols.items() if k.startswith(f"median {lab}"))
-        cnt = next(v for k, v in cols.items() if k.startswith("count") and k.endswith(lab))
-        rows.append(pd.DataFrame({"area_code": q["Area code"].astype(str), "key": key,
-                                  "ons": pd.to_numeric(q[med], errors="coerce"),
-                                  "n": pd.to_numeric(q[cnt], errors="coerce")}))
-    return pd.concat(rows).dropna(subset=["ons"])
+        cols = [c for c in q.columns if lab in c.lower()]
+        col = lambda start: next(c for c in cols if c.lower().startswith(start))
+        num = lambda start: pd.to_numeric(q[col(start)], errors="coerce").to_numpy()
+        rows.append(pd.DataFrame({"area_code": q["Area code"].astype(str).to_numpy(), "key": key, "n": num("count"),
+                                  "lq": num("lower"), "med": num("median"), "uq": num("upper")}))
+    return pd.concat(rows).dropna(subset=["med"])
 
 
-def voa_medians() -> pd.DataFrame:
+def voa_quartiles() -> pd.DataFrame:
     f = RENTS / "VOA-private-rental-market-stats-2022-10-to-2023-09.xls"
     sheets = {"Table2.2": "studio", "Table2.3": "1", "Table2.4": "2", "Table2.5": "3", "Table2.6": "4+"}
     rows = []
     for s, key in sheets.items():
         d = pd.read_excel(f, sheet_name=s, header=6)
-        rows.append(pd.DataFrame({"area_code": d["Area Code1"].astype(str), "key": key,
-                                  "ons": pd.to_numeric(d["Median"], errors="coerce"),
-                                  "n": pd.to_numeric(d["Count of rents"], errors="coerce")}))
-    return pd.concat(rows).dropna(subset=["ons"])
+        num = lambda c: pd.to_numeric(d[c], errors="coerce").to_numpy()
+        rows.append(pd.DataFrame({"area_code": d["Area Code1"].astype(str).to_numpy(), "key": key,
+                                  "n": num("Count of rents"), "lq": num("Lower quartile"), "med": num("Median"),
+                                  "uq": num("Upper quartile")}))
+    return pd.concat(rows).dropna(subset=["med"])
 
 
-def london_medians() -> pd.DataFrame:
+def london_quartiles() -> pd.DataFrame:
     d = pd.read_excel(RENTS / "London-rents-by-postcode-district-2025-04-to-2026-03.xlsx", sheet_name="3", header=2)
     keys = {"Studio": "studio", "One Bedroom": "1", "Two Bedrooms": "2", "Three Bedrooms": "3",
             "Four or More Bedrooms": "4+"}
+    num = lambda c: pd.to_numeric(d[c], errors="coerce")
     return pd.DataFrame({"area_code": d["Postcode District"].astype(str).str.strip(),
-                         "key": d["Bedroom Category"].map(keys),
-                         "ons": pd.to_numeric(d["Median"], errors="coerce"),
-                         "n": pd.to_numeric(d["Count of rents"], errors="coerce")}).dropna(subset=["ons", "key"])
+                         "key": d["Bedroom Category"].map(keys), "n": num("Count of rents"),
+                         "lq": num("Lower quartile"), "med": num("Median"),
+                         "uq": num("Upper quartile")}).dropna(subset=["med", "key"])
 
 
 # ---------------------------------------------------------------- rented homes and their values
@@ -195,41 +214,123 @@ def features(st: pd.DataFrame, ref: pd.Timestamp, keep_fuel: set, keep_glaze: se
 # ---------------------------------------------------------------- model
 
 def lookup(meta: pd.DataFrame, key_col: str, table: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
-    """ONS value for each home's council and key, falling back to its region. Returns values and area used."""
+    """ONS geometric mean for each home's council and key, falling back to its region. Returns values and area used."""
     def get(area_col):
         m = meta[[area_col, key_col]].set_axis(["area_code", "key"], axis=1)
-        return m.merge(table[["area_code", "key", "ons"]], on=["area_code", "key"], how="left")["ons"].to_numpy()
+        return m.merge(table[["area_code", "key", "gm"]], on=["area_code", "key"], how="left")["gm"].to_numpy()
     la, reg = get("la_rent"), get("region")
     return np.where(np.isfinite(la), la, reg), np.where(np.isfinite(la), meta.la_rent.to_numpy(), meta.region.to_numpy())
 
 
-def allocate(anchor: np.ndarray, cell: np.ndarray, logv: np.ndarray, beta: float, gamma: dict, beds) -> np.ndarray:
-    lw = beta * logv + pd.Series(beds).map(gamma).fillna(0.0).to_numpy()
-    lw = lw - pd.Series(lw).groupby(cell).transform("mean").to_numpy()      # cell geometric mean = anchor
-    return anchor * np.exp(lw)
+def cell_mean(x: np.ndarray, cell: np.ndarray) -> np.ndarray:
+    return (np.bincount(cell, x) / np.bincount(cell))[cell]
 
 
-def compare(area, key, rent, target: pd.DataFrame, stat: str, areas=None) -> pd.DataFrame:
-    d = pd.DataFrame({"area_code": np.asarray(area, dtype=object), "key": np.asarray(key, dtype=object),
-                      "v": rent}).dropna()
-    if areas is not None:
-        d = d[d.area_code.isin(areas)]
-    d["lv"] = np.log(d.v)
-    g = d.groupby(["area_code", "key"]).agg(lmean=("lv", "mean"), med=("v", "median"), homes=("v", "size"))
-    g = g.reset_index()
-    g["ours"] = np.exp(g.lmean) if stat == "geomean" else g.med
-    g = g[g.homes >= MIN_CELL].merge(target, on=["area_code", "key"], how="inner")
-    g = g[g.n >= MIN_CELL]
-    g["err"] = g.ours / g.ons - 1
-    return g
+def value_parts(meta: pd.DataFrame, cell: np.ndarray) -> dict:
+    """Split log value into the area's price level (postcode district x type) and the home's difference from it."""
+    logv = np.log(meta.value.to_numpy())
+    key = (meta.district.astype("string") + "|" + meta.ptype.astype("string")).to_numpy(dtype=object)
+    g = pd.Series(logv).groupby(key, dropna=False)
+    own = g.transform("mean").to_numpy()
+    enough = (g.transform("size").to_numpy() >= LOC_MIN) & meta.district.notna().to_numpy()
+    loc = np.where(enough, own, cell_mean(logv, cell))
+    home = logv - loc
+    return {"loc": loc, "home": home, "loc_hi": np.maximum(loc - cell_mean(loc, cell), 0.0),
+            "home_hi": np.maximum(home, 0.0)}
 
 
-def summarise(g: pd.DataFrame) -> dict:
-    e = g.err.abs()
-    return {"cells": int(len(g)), "MdAPE_pct": round(float(e.median() * 100), 2),
-            "mean_abs_log_err_pct": round(float(np.abs(np.log1p(g.err)).mean() * 100), 3),
-            "within_10_pct": round(float((e <= 0.10).mean() * 100), 1),
-            "median_bias_pct": round(float(g.err.median() * 100), 2)}
+def log_rent(p: dict, log_anchor: np.ndarray, cell: np.ndarray, parts: dict, bedcode: np.ndarray) -> np.ndarray:
+    w = (p["b_loc"] * parts["loc"] + p["b_home"] * parts["home"] + p["b_loc_hi"] * parts["loc_hi"]
+         + p["b_home_hi"] * parts["home_hi"])
+    w = w + np.append([p[b] for b in BEDS], 0.0)[bedcode]          # bedcode -1 (unknown) -> no effect
+    return log_anchor + w - cell_mean(w, cell)                     # cell geometric mean = anchor
+
+
+class Groups:
+    """Our homes grouped by area x bedrooms and matched to an ONS table, for fast scoring of many candidate fits.
+
+    A group counts if it has at least MIN_CELL of our homes and MIN_CELL ONS rents and every statistic asked for.
+    logf moves our reference-month rents to the table's period (log of the council's PIPR index ratio)."""
+
+    def __init__(self, area, key, table: pd.DataFrame, stats: list[str], areas=None, logf=0.0):
+        a = pd.Series(np.asarray(area, dtype=object)).astype("string")
+        k = pd.Series(np.asarray(key, dtype=object)).astype("string")
+        lab = a + "|" + k
+        if areas is not None:
+            lab = lab.where(a.isin(list(areas)))
+        codes, uniq = pd.factorize(lab)                                       # missing -> -1
+        homes = np.bincount(codes[codes >= 0], minlength=len(uniq))
+        tab = (table.assign(lab=table.area_code.astype(str) + "|" + table.key.astype(str))
+               .drop_duplicates("lab").set_index("lab").reindex(uniq))
+        good = ((homes >= MIN_CELL) & (tab.n.fillna(0).to_numpy() >= MIN_CELL)
+                & tab[stats].notna().all(axis=1).to_numpy())
+        remap = np.full(len(uniq) + 1, -1)
+        remap[:-1][good] = np.arange(good.sum())
+        c = remap[codes]                                                      # codes -1 -> remap[-1] = -1
+        self.sel, self.c, self.n = c >= 0, c[c >= 0], int(good.sum())
+        self.labels = pd.Index(uniq)[good]
+        self.target = {s: np.log(tab[s].to_numpy(dtype=float)[good]) for s in stats}
+        self.logf = np.broadcast_to(np.asarray(logf, dtype=float), len(a))[self.sel]
+        self.count = np.bincount(self.c, minlength=self.n)
+        self.order = None
+
+    def ours(self, lr: np.ndarray) -> dict:
+        x = lr[self.sel] + self.logf
+        out = {}
+        if "gm" in self.target:
+            out["gm"] = np.bincount(self.c, x, self.n) / self.count
+        qs = [s for s in self.target if s in QUANT]
+        if qs:
+            o = np.lexsort((x, self.c))
+            xs = np.exp(x[o])
+            start = np.concatenate([[0], np.cumsum(self.count)[:-1]])
+            for s in qs:                                                      # linear interpolation, as pandas
+                pos = QUANT[s] * (self.count - 1)
+                lo = np.floor(pos).astype(int)
+                hi = np.minimum(lo + 1, self.count - 1)
+                w = pos - lo
+                out[s] = np.log((1 - w) * xs[start + lo] + w * xs[start + hi])
+        return out
+
+    def errors(self, lr: np.ndarray, stats=None) -> np.ndarray:
+        """Log errors (ours - ONS), all requested statistics stacked."""
+        o = self.ours(lr)
+        return np.concatenate([o[s] - self.target[s] for s in (stats or self.target)])
+
+    def frame(self, lr: np.ndarray, stat: str) -> pd.DataFrame:
+        o = self.ours(lr)[stat]
+        area, key = zip(*(lab.split("|", 1) for lab in self.labels)) if self.n else ((), ())
+        return pd.DataFrame({"area_code": area, "key": key, "ours": np.exp(o), "ons": np.exp(self.target[stat]),
+                             "err": np.expm1(o - self.target[stat])})
+
+
+def summarise(e: np.ndarray, groups: int) -> dict:
+    a = np.abs(np.expm1(e))
+    return {"groups": groups, "MdAPE_pct": round(float(np.median(a) * 100), 2),
+            "mean_abs_log_err_pct": round(float(np.mean(np.abs(e)) * 100), 3),
+            "within_10_pct": round(float(np.mean(a <= 0.10) * 100), 1),
+            "median_bias_pct": round(float(np.median(np.expm1(e)) * 100), 2)}
+
+
+def coordinate_search(score, p: dict, free: list[str], tie: bool = False) -> tuple[dict, float]:
+    """Change one parameter at a time, keep a change only if it lowers the score; coarse steps, then fine."""
+    best = score(p)
+    for steps in (COARSE, FINE):
+        for _ in range(MAX_PASSES):
+            improved = False
+            for name in free:
+                for s in steps:
+                    q = {**p, name: round(p[name] + s, 4)}
+                    if tie:
+                        q["b_home"] = q["b_loc"]
+                    if q["b_loc"] < 0 or q["b_home"] < 0:
+                        continue
+                    sc = score(q)
+                    if sc < best - 1e-7:
+                        best, p, improved = sc, q, True
+            if not improved:
+                break
+    return p, best
 
 
 def run() -> None:
@@ -274,82 +375,83 @@ def run() -> None:
     anchor, area_used = lookup(meta, "ptype", levels)
     ok = np.isfinite(anchor)
     meta, anchor, area_used = meta[ok].reset_index(drop=True), anchor[ok], area_used[ok]
+    log_anchor = np.log(anchor)
     cell = pd.factorize(pd.Series(area_used).astype(str) + "|" + meta.ptype)[0]
     la_level = float(np.mean(area_used == meta.la_rent.to_numpy()))
     ons_all, _ = lookup(meta.assign(all_key="all"), "all_key", levels)
-    logv = np.log(meta.value.to_numpy())
+    parts = value_parts(meta, cell)
+    bedcode = meta.beds.map({b: i for i, b in enumerate(BEDS)}).fillna(-1).astype(int).to_numpy()
 
-    # Councils split in two by code: half A fits beta and gamma, half B is only ever used for testing.
+    # Councils split in two by code: half A fits, half B is only ever used for testing. A London postcode
+    # district belongs to the half of the council most of its rented homes are in.
     las = sorted(set(meta.la_rent.dropna()) & set(levels.area_code))
     half_a = {a for a in las if int(a[3:]) % 2 == 0}
     half_b = set(las) - half_a
-    bed_levels = levels[levels.key.isin(BEDS)]
+    dist_la = meta.dropna(subset=["district", "la_rent"]).groupby("district").la_rent.agg(lambda x: x.mode().iloc[0])
+    dists_a = {d for d, la in dist_la.items() if la in half_a}
+    dists_b = {d for d, la in dist_la.items() if la in half_b}
 
-    def fit_score(beta: float, gamma: dict) -> dict:
-        return summarise(compare(meta.la_rent, meta.beds, allocate(anchor, cell, logv, beta, gamma, meta.beds),
-                                 bed_levels, "geomean", half_a))
-
-    with db.step("fit beta (value) and gamma (bedrooms) on half the councils"):
-        grid_value = {b: fit_score(b, {}) for b in BETAS}
-        beta_v = min(grid_value, key=lambda b: grid_value[b][OBJ])
-        # Coordinate search from the value-only fit; a change is kept only if it lowers the error on half A.
-        beta, gamma = beta_v, {b: 0.0 for b in BEDS}
-        best = grid_value[beta_v][OBJ]
-        for _ in range(GAMMA_PASSES):
-            for b in ("1", "3", "4+"):
-                for s in GAMMA_STEPS:
-                    trial = {**gamma, b: gamma[b] + s}
-                    sc = fit_score(beta, trial)[OBJ]
-                    if sc < best:
-                        best, gamma = sc, trial
-            for bb in BETAS:
-                sc = fit_score(bb, gamma)[OBJ]
-                if sc < best:
-                    best, beta = sc, bb
-        fit_beds = fit_score(beta, gamma)
-    use_beds = fit_beds[OBJ] < grid_value[beta_v][OBJ]
-    print(f"[hpx] value only: beta {beta_v} ({grid_value[beta_v][OBJ]}%); value + bedrooms: beta {beta}, "
-          f"gamma {gamma} ({fit_beds[OBJ]}%); final: {'value + bedrooms' if use_beds else 'value only'}")
-
-    name_v, name_b = f"+ shared by value (beta {beta_v})", f"+ value and bedrooms (beta {beta})"
-    methods = {
-        "Council average, same for every home": ons_all,
-        "Council x property type average": anchor,
-        name_v: allocate(anchor, cell, logv, beta_v, {}, meta.beds),
-        name_b: allocate(anchor, cell, logv, beta, gamma, meta.beds),
-    }
-    final = name_b if use_beds else name_v                 # chosen on half A only
-    rent = methods[final]
-
-    # Rents in other periods: move each home's rent by its council's PIPR index (region if missing).
-    def period_factor(start: str, end: str) -> np.ndarray:
+    def log_period_factor(start: str, end: str) -> np.ndarray:
         w = index[(index.month >= start) & (index.month <= end)].groupby("area_code").idx.mean()
         now = index[index.month == ref].set_index("area_code").idx
         f = (w / now).dropna()
         la = meta.la_rent.map(f).to_numpy(dtype=float)
-        return np.where(np.isfinite(la), la, meta.region.map(f).to_numpy(dtype=float))
+        return np.log(np.where(np.isfinite(la), la, meta.region.map(f).to_numpy(dtype=float)))
 
-    f_voa, f_lon = period_factor("2022-10-01", "2023-09-01"), period_factor("2025-04-01", "2026-03-01")
-    tests = {
-        "ONS bedroom averages, Sep 2026": dict(area=meta.la_rent, key=meta.beds, target=bed_levels,
-                                               stat="geomean", areas=half_b, f=1.0),
-        "ONS bedroom medians, Sep 2026": dict(area=meta.la_rent, key=meta.beds_fine, target=pipr_medians(ref),
-                                              stat="median", areas=half_b, f=1.0),
-        "VOA bedroom medians, 2022-23": dict(area=meta.la_rent, key=meta.beds_fine, target=voa_medians(),
-                                             stat="median", areas=half_b, f=f_voa),
-        "London postcode districts, 2025-26": dict(area=meta.district, key=meta.beds_fine,
-                                                   target=london_medians(), stat="median", areas=None, f=f_lon),
-    }
-    results, kept = {}, {}
-    for tname, tst in tests.items():
-        for mname, r in methods.items():
-            g = compare(tst["area"], tst["key"], r * tst["f"], tst["target"], tst["stat"], tst["areas"])
-            results.setdefault(tname, {})[mname] = summarise(g)
-            kept[(tname, mname)] = g
+    lf_voa, lf_lon = log_period_factor("2022-10-01", "2023-09-01"), log_period_factor("2025-04-01", "2026-03-01")
+    bed_levels = levels[levels.key.isin(BEDS)]
+    quart, voa, lon = pipr_quartiles(ref), voa_quartiles(), london_quartiles()
+    Q = ["lq", "med", "uq"]
+    fit_groups = {"ONS bedroom averages": Groups(meta.la_rent, meta.beds, bed_levels, ["gm"], half_a),
+                  "ONS bedroom quartiles": Groups(meta.la_rent, meta.beds_fine, quart, Q, half_a),
+                  "London district quartiles": Groups(meta.district, meta.beds_fine, lon, Q, dists_a, lf_lon)}
+    print("[hpx] fitting groups (half A): " + ", ".join(f"{k} {g.n}" for k, g in fit_groups.items()))
+
+    def families(lr: np.ndarray) -> dict:
+        return {k: float(np.mean(np.abs(g.errors(lr)))) for k, g in fit_groups.items()}
+
+    def score(p: dict) -> float:          # every source counts equally, whatever its number of groups
+        return float(np.mean(list(families(log_rent(p, log_anchor, cell, parts, bedcode)).values())))
+
+    with db.step("fit value slopes and bedroom effects on half the councils"):
+        p_one, s_one = coordinate_search(score, dict(P0), ["b_loc", "1", "3", "4+"], tie=True)
+        p_split, s_split = coordinate_search(score, p_one, ["b_loc", "b_home", "1", "3", "4+"])
+        p_hi, s_hi = coordinate_search(score, p_split, ["b_loc", "b_home", "b_loc_hi", "b_home_hi", "1", "3", "4+"])
+    ladder = [("+ value, one slope", p_one, s_one), ("+ area and home value apart", p_split, s_split),
+              ("+ own slopes above typical value", p_hi, s_hi)]
+    final_i = 0
+    for i in (1, 2):                                # chosen on half A only
+        if ladder[i][2] < ladder[final_i][2] - MIN_GAIN:
+            final_i = i
+    for name, p, s in ladder:
+        print(f"[hpx] {name}: half A error {s * 100:.3f}%  {p}")
+    final, p_final = ladder[final_i][0], ladder[final_i][1]
+    print(f"[hpx] final: {final}")
+
+    methods = {"Council average, same for every home": np.log(np.where(np.isfinite(ons_all), ons_all, anchor)),
+               "Council x property type average": log_anchor,
+               "First version: slope 1.0, fitted to averages only": log_rent(FIRST_VERSION, log_anchor, cell, parts,
+                                                                             bedcode)}
+    methods.update({name: log_rent(p, log_anchor, cell, parts, bedcode) for name, p, _ in ladder})
+    lr = methods[final]
+    rent = np.exp(lr)
+
+    g_avg = Groups(meta.la_rent, meta.beds, bed_levels, ["gm"], half_b)
+    g_q = Groups(meta.la_rent, meta.beds_fine, quart, Q, half_b)
+    g_voa = Groups(meta.la_rent, meta.beds_fine, voa, ["med"], half_b, lf_voa)
+    g_lon = Groups(meta.district, meta.beds_fine, lon, Q, dists_b, lf_lon)
+    tests = {"ONS bedroom averages, Sep 2026": (g_avg, ["gm"]),
+             "ONS bedroom medians, Sep 2026": (g_q, ["med"]),
+             "ONS bedroom quartiles (lower and upper), Sep 2026": (g_q, ["lq", "uq"]),
+             "VOA bedroom medians, 2022-23": (g_voa, ["med"]),
+             "London postcode districts, medians, 2025-26": (g_lon, ["med"])}
+    results = {tn: {mn: summarise(g.errors(m_lr, stats), g.n) for mn, m_lr in methods.items()}
+               for tn, (g, stats) in tests.items()}
 
     meta["rent_month"] = np.round(rent)
     meta["gross_yield_pct"] = 12 * rent / meta.value * 100
-    out = meta[["district", "ptype", "beds_fine", "area_m2", "value", "rent_month", "gross_yield_pct",
+    meta["area_value"] = np.exp(parts["loc"])
+    out = meta[["district", "ptype", "beds_fine", "area_m2", "value", "area_value", "rent_month", "gross_yield_pct",
                 "la_rent", "region"]]
     out.to_parquet(config.work("rents"), index=False)
 
@@ -357,16 +459,26 @@ def run() -> None:
                  .groupby("region_name").agg(homes=("rent_month", "size"), rent=("rent_month", "median"),
                                              yield_pct=("gross_yield_pct", "median"))
                  .sort_values("yield_pct"))
+    london = out[out.region == LONDON].assign(band=lambda d: pd.cut(d.value, VALUE_BANDS, labels=VALUE_LABELS))
+    by_value = london.groupby("band", observed=True).agg(homes=("rent_month", "size"), rent=("rent_month", "median"),
+                                                         yield_pct=("gross_yield_pct", "median"))
+    gb = g_avg.frame(lr, "gm")
+    by_beds = gb.groupby("key").err.agg(["size", "median", lambda e: (e.abs() <= 0.10).mean()])
     metrics = {"reference_month": f"{ref:%Y-%m}", "rented_homes": len(out),
                "share_anchored_at_council_level": round(la_level, 4),
-               "fit_half_a": {"value_only": {"beta": beta_v, **grid_value[beta_v]},
-                              "value_and_bedrooms": {"beta": beta, "gamma": gamma, **fit_beds},
+               "fit_half_a": {"groups": {k: g.n for k, g in fit_groups.items()},
+                              "ladder": [{"model": n, "params": p, "error_pct": round(s * 100, 3),
+                                          "by_source_pct": {k: round(v * 100, 3) for k, v in
+                                                            families(methods[n]).items()}} for n, p, s in ladder],
                               "final": final},
-               "beta_grid_value_only": grid_value, "tests": results,
-               "by_region": by_region.round(2).reset_index().to_dict(orient="records")}
+               "tests_half_b": results,
+               "final_by_bedrooms_held_out": {k: {"groups": int(r.iloc[0]), "median_err_pct": round(r.iloc[1] * 100, 2),
+                                                  "within_10_pct": round(r.iloc[2] * 100, 1)}
+                                              for k, r in by_beds.iterrows()},
+               "by_region": by_region.round(2).reset_index().to_dict(orient="records"),
+               "london_by_value": by_value.round(2).reset_index().astype({"band": str}).to_dict(orient="records")}
     config.report("rent_metrics.json").write_text(json.dumps(metrics, indent=2))
-    charts(kept[("ONS bedroom averages, Sep 2026", final)], kept[("London postcode districts, 2025-26", final)],
-           by_region, ref, len(out))
+    charts(gb, g_lon.frame(lr, "med"), by_region, by_value, ref, len(out))
 
     ex = out.sample(10, random_state=5)
     rows = ["| Where | Home | Value | Rent / month | Gross yield |", "|---|---|---:|---:|---:|"]
@@ -374,35 +486,41 @@ def run() -> None:
         beds = "studio" if r.beds_fine == "studio" else f"{r.beds_fine} bed" if pd.notna(r.beds_fine) else "? bed"
         rows.append(f"| {r.district} | {rp.TYPES[r.ptype]}, {beds}, {r.area_m2:.0f} m² | {rp.gbp(r.value)} | "
                     f"£{r.rent_month:,.0f} | {r.gross_yield_pct:.1f}% |")
-    names = list(methods)
-    hdr = "| Method | " + " | ".join(tests) + " |"
-    table = [hdr, "|---|" + "---:|" * len(tests)]
-    for m in names:
+    table = ["| Method | " + " | ".join(tests) + " |", "|---|" + "---:|" * len(tests)]
+    for m in methods:
         table.append(f"| {m} | " + " | ".join(f"{results[tn][m]['MdAPE_pct']}% ({results[tn][m]['within_10_pct']}%)"
                                               for tn in tests) + " |")
-    cells = " / ".join(f"{results[tn][final]['cells']}" for tn in tests)
-    gb = kept[("ONS bedroom averages, Sep 2026", final)]
-    by_beds = gb.groupby("key").err.agg(["size", "median", lambda e: (e.abs() <= 0.10).mean()])
-    by_beds_rows = "\n".join(f"| {k} | {int(r.iloc[0])} | {r.iloc[1] * 100:+.1f}% | {r.iloc[2] * 100:.0f}% |"
-                              for k, r in by_beds.iterrows())
-    metrics["final_by_bedrooms_held_out"] = {k: {"groups": int(r.iloc[0]), "median_err_pct": round(r.iloc[1] * 100, 2),
-                                                 "within_10_pct": round(r.iloc[2] * 100, 1)} for k, r in by_beds.iterrows()}
-    config.report("rent_metrics.json").write_text(json.dumps(metrics, indent=2))
+    groups = " / ".join(str(g.n) for g, _ in tests.values())
+    lad = "\n".join(f"| {n} | {s * 100:.2f}% | {p['b_loc']:g} | {p['b_home']:g} | {p['b_loc_hi']:+g} | "
+                    f"{p['b_home_hi']:+g} | " + ", ".join(f"{b}: {np.exp(p[b]):.2f}x" for b in BEDS) + " |"
+                    for n, p, s in ladder)
+    beds_rows = "\n".join(f"| {k} | {int(r.iloc[0])} | {r.iloc[1] * 100:+.1f}% | {r.iloc[2] * 100:.0f}% |"
+                          for k, r in by_beds.iterrows())
+    value_rows = "\n".join(f"| {b} | {int(r.homes):,} | £{r.rent:,.0f} | {r.yield_pct:.1f}% |" for b, r in by_value.iterrows())
     text = f"""# Rent model
 
 Rented stock: {len(out):,} homes whose latest EPC (lodged in the last {CERT_YEARS} years) says "rented (private)".
 Values and rents for {ref:%B %Y}. {la_level:.1%} of homes are anchored to their own council's ONS figures, the rest to their region.
 
-Fitted on half the councils' ONS bedroom averages (mean absolute log error on that half):
-value only, beta {beta_v}: {grid_value[beta_v][OBJ]}%; value and bedrooms, beta {beta} with bedroom effects
-{", ".join(f"{b}: {np.exp(v):.2f}x" for b, v in gamma.items())} relative to 2 bed: {fit_beds[OBJ]}%.
-Final model (chosen on that half only): **{final.lstrip("+ ")}**.
+## Fit (half the councils)
 
-## Held-out checks
+Each council x property type's ONS geometric mean rent is shared out by value and bedrooms. Value is split into
+the area's price level (rented homes of the same type in the postcode district) and the home's difference from
+it. The slopes are fitted to ONS bedroom averages, ONS bedroom quartiles and London postcode-district quartiles
+in half the councils (mean absolute log error, each source weighted equally). A slope of 1 means rent rises in
+step with value (same yield); below 1, dearer homes get lower yields.
+
+| Model | Half A error | Area slope | Home slope | Extra area slope above typical | Extra home slope above typical | Bedrooms vs 2 bed |
+|---|---:|---:|---:|---:|---:|---|
+{lad}
+
+Final model (chosen on half A; a step is kept only if it lowers the error by {MIN_GAIN * 100:.2f} points): **{final.lstrip("+ ")}**.
+
+## Held-out checks (the other half)
 
 Median error, with the share of groups within 10% in brackets. Each group is one area's homes with a given
-number of bedrooms (at least {MIN_CELL} of ours and {MIN_CELL} ONS rents). Councils used for fitting are excluded,
-except in the London test, whose postcode-district figures were never used. Groups per test: {cells}.
+number of bedrooms (at least {MIN_CELL} of ours and {MIN_CELL} ONS rents). London districts are those of held-out councils.
+Groups per test: {groups}.
 
 {chr(10).join(table)}
 
@@ -410,7 +528,13 @@ Final model by bedrooms (ONS averages, held-out councils):
 
 | Bedrooms | Groups | Median error | Within 10% |
 |---|---:|---:|---:|
-{by_beds_rows}
+{beds_rows}
+
+## London: gross yield by value
+
+| Value | Rented homes | Median rent / month | Median gross yield |
+|---|---:|---:|---:|
+{value_rows}
 
 ## Ten random rented homes
 
@@ -418,15 +542,17 @@ Final model by bedrooms (ONS averages, held-out councils):
 
 Sources: ONS Price Index of Private Rents (monthly, Sep 2026) and its median and quartiles dataset; VOA/ONS
 private rental market summary statistics (Oct 2022 to Sep 2023); ONS private rental market in London
-(Apr 2025 to Mar 2026). Assumptions: bedrooms = EPC habitable rooms minus one, or minus two for houses with 4+ rooms; a home is let
-if its latest EPC says so; never-sold flats leasehold, houses freehold.
-Charts: `rent_check.png`, `rent_yield_by_region.png`.
+(Apr 2025 to Mar 2026). Assumptions: bedrooms = EPC habitable rooms minus one, or minus two for houses with 4+
+rooms; a home is let if its latest EPC says so; never-sold flats leasehold, houses freehold; rents depend only on
+value and bedrooms (no noise term), so the model's spread of rents within a group is compared directly with ONS quartiles.
+Charts: `rent_check.png`, `rent_yield_by_region.png`, `rent_yield_london_by_value.png`.
 """
     config.report("rent.md").write_text(text, encoding="utf-8")
     print(text)
 
 
-def charts(g_la: pd.DataFrame, g_lon: pd.DataFrame, by_region: pd.DataFrame, ref: pd.Timestamp, n: int) -> None:
+def charts(g_la: pd.DataFrame, g_lon: pd.DataFrame, by_region: pd.DataFrame, by_value: pd.DataFrame,
+           ref: pd.Timestamp, n: int) -> None:
     rp.style()
     fig, axes = plt.subplots(1, 2, figsize=(6.4, 4.4), dpi=200, sharex=True, sharey=True)
     fig.subplots_adjust(top=0.72, left=0.13, right=0.97, bottom=0.15, wspace=0.08)
@@ -445,22 +571,37 @@ def charts(g_la: pd.DataFrame, g_lon: pd.DataFrame, by_region: pd.DataFrame, ref
         ax.set_title(f"{title}\n{len(g):,} groups, {w10:.0f}% within ±10%", fontsize=10, fontweight="normal")
         ax.set_xlabel("ONS monthly rent")
     axes[0].set_ylabel("Our monthly rent")
-    fig.suptitle("Rent model vs official figures it never saw", x=0.02, ha="left", fontsize=14, fontweight="bold")
-    rp.subtitle(fig, "Each dot: one area's 1, 2, 3 or 4+ bed homes. Grey band: within ±10%.")
+    fig.suptitle("Rent model vs official figures not used in fitting", x=0.02, ha="left", fontsize=14,
+                 fontweight="bold")
+    rp.subtitle(fig, "Each dot: one area's 1, 2, 3 or 4+ bed homes, in councils not used for fitting.\n"
+                     "Grey band: within ±10%.")
     fig.savefig(config.report("rent_check.png"))
     plt.close(fig)
 
-    fig, ax = plt.subplots(figsize=(6.4, 5.6), dpi=200)
-    fig.subplots_adjust(top=0.83, left=0.30, right=0.94, bottom=0.10)
-    y = np.arange(len(by_region))
-    ax.barh(y, by_region.yield_pct, color=rp.SLOT[0], height=0.72)
-    for yi, (v, r) in enumerate(zip(by_region.yield_pct, by_region.rent)):
+    yield_charts(by_region, by_value, ref, n)
+
+
+def yield_bars(df: pd.DataFrame, title: str, sub: str, path: str, height: float) -> None:
+    rp.style()
+    fig, ax = plt.subplots(figsize=(6.4, height), dpi=200)
+    fig.subplots_adjust(top=1 - 0.95 / height, left=0.30, right=0.94, bottom=0.56 / height)
+    y = np.arange(len(df))
+    ax.barh(y, df.yield_pct, color=rp.SLOT[0], height=0.72)
+    for yi, (v, r) in enumerate(zip(df.yield_pct, df.rent)):
         ax.text(v + 0.08, yi, f"{v:.1f}%  (£{r:,.0f}/mo)", va="center", color=rp.INK2, fontsize=9.5)
-    ax.set_yticks(y, by_region.index), ax.set_xlim(0, by_region.yield_pct.max() * 1.5)
+    ax.set_yticks(y, [str(i) for i in df.index]), ax.set_xlim(0, df.yield_pct.max() * 1.5)
     ax.grid(axis="y", visible=False), ax.tick_params(axis="y", length=0)
-    ax.set_xlabel("Median gross yield: 12 x monthly rent / value")
-    fig.suptitle("Gross rental yield by region", x=0.02, ha="left", fontsize=14, fontweight="bold")
-    rp.subtitle(fig, f"{n / 1e6:.1f}m privately rented homes, valued and rented at {ref:%b %Y} prices.\n"
-                     "In brackets: median monthly rent.")
-    fig.savefig(config.report("rent_yield_by_region.png"))
+    ax.set_xlabel("Median gross yield (%): 12 x monthly rent / value")
+    fig.suptitle(title, x=0.02, ha="left", fontsize=14, fontweight="bold")
+    rp.subtitle(fig, sub)
+    fig.savefig(config.report(path))
     plt.close(fig)
+
+
+def yield_charts(by_region: pd.DataFrame, by_value: pd.DataFrame, ref: pd.Timestamp, n: int) -> None:
+    yield_bars(by_region, "Gross rental yield by region",
+               f"{n / 1e6:.1f}m privately rented homes, valued and rented at {ref:%b %Y} prices.\n"
+               "In brackets: median monthly rent.", "rent_yield_by_region.png", 5.6)
+    yield_bars(by_value.iloc[::-1], "London: gross yield falls as value rises",
+               f"{int(by_value.homes.sum()):,} privately rented London homes by value, {ref:%b %Y}.\n"
+               "In brackets: median monthly rent.", "rent_yield_london_by_value.png", 4.2)

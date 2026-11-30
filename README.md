@@ -31,8 +31,8 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m hpx london rent  # optional stages
 ```
 
-Settings via environment variables: `HPX_DATA`, `HPX_WORK` (Parquet output, default `D:/House-Price-Project/work`), `HPX_MEMORY` (DuckDB memory limit, default 40GB), `HPX_TRAIN_START`, `HPX_CUTOFF`, `HPX_MAX_TRAIN`, `HPX_SAMPLE_PCT` (e.g. `2` to smoke-test the model, london and rent stages on 2% of properties).
+Settings via environment variables: `HPX_DATA`, `HPX_WORK` (Parquet output, default `D:/House-Price-Project/work`), `HPX_MEMORY` (DuckDB memory limit, default 40GB), `HPX_TRAIN_START`, `HPX_CUTOFF`, `HPX_MAX_TRAIN`, `HPX_SAMPLE_PCT` (e.g. `2` to smoke-test the model, london and rent stages on 2% of properties), `HPX_THREADS` (CPU threads for DuckDB and LightGBM, default all; e.g. `12` on a 16-thread PC keeps other programs responsive).
 
-Measured on full runs: `match` 9 minutes, `sales` 81 minutes, `rsi` under a minute, `model` about 20 minutes, `london` about 7 minutes, `rent` about 10 minutes.
+Measured on full runs: `match` 9 minutes, `sales` 81 minutes, `rsi` under a minute, `model` about 20 minutes, `london` about 7 minutes, `rent` about 11 minutes.
 
 The repo lives on an exFAT drive, so git needs a `safe.directory` exception for it.

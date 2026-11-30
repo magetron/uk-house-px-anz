@@ -3,292 +3,414 @@
   "rented_homes": 3150943,
   "share_anchored_at_council_level": 0.9993,
   "fit_half_a": {
-    "value_only": {
-      "beta": 1.0,
-      "cells": 632,
-      "MdAPE_pct": 3.77,
-      "mean_abs_log_err_pct": 4.491,
-      "within_10_pct": 93.0,
-      "median_bias_pct": -0.61
+    "groups": {
+      "ONS bedroom averages": 632,
+      "ONS bedroom quartiles": 675,
+      "London district quartiles": 272
     },
-    "value_and_bedrooms": {
-      "beta": 1.0,
-      "gamma": {
-        "1": 0.05,
-        "2": 0.0,
-        "3": 0.0,
-        "4+": 0.05
+    "ladder": [
+      {
+        "model": "+ value, one slope",
+        "params": {
+          "b_loc": 0.475,
+          "b_home": 0.475,
+          "b_loc_hi": 0.0,
+          "b_home_hi": 0.0,
+          "1": -0.075,
+          "2": 0.0,
+          "3": 0.1,
+          "4+": 0.275
+        },
+        "error_pct": 4.345,
+        "by_source_pct": {
+          "ONS bedroom averages": 2.395,
+          "ONS bedroom quartiles": 3.63,
+          "London district quartiles": 7.009
+        }
       },
-      "cells": 632,
-      "MdAPE_pct": 2.88,
-      "mean_abs_log_err_pct": 3.526,
-      "within_10_pct": 96.4,
-      "median_bias_pct": 0.32
-    },
-    "final": "+ value and bedrooms (beta 1.0)"
+      {
+        "model": "+ area and home value apart",
+        "params": {
+          "b_loc": 0.45,
+          "b_home": 0.475,
+          "b_loc_hi": 0.0,
+          "b_home_hi": 0.0,
+          "1": -0.075,
+          "2": 0.0,
+          "3": 0.1,
+          "4+": 0.275
+        },
+        "error_pct": 4.342,
+        "by_source_pct": {
+          "ONS bedroom averages": 2.388,
+          "ONS bedroom quartiles": 3.599,
+          "London district quartiles": 7.038
+        }
+      },
+      {
+        "model": "+ own slopes above typical value",
+        "params": {
+          "b_loc": 0.45,
+          "b_home": 0.475,
+          "b_loc_hi": -0.025,
+          "b_home_hi": 0.0,
+          "1": -0.075,
+          "2": 0.0,
+          "3": 0.1,
+          "4+": 0.275
+        },
+        "error_pct": 4.341,
+        "by_source_pct": {
+          "ONS bedroom averages": 2.384,
+          "ONS bedroom quartiles": 3.583,
+          "London district quartiles": 7.056
+        }
+      }
+    ],
+    "final": "+ value, one slope"
   },
-  "beta_grid_value_only": {
-    "0.0": {
-      "cells": 632,
-      "MdAPE_pct": 13.56,
-      "mean_abs_log_err_pct": 15.454,
-      "within_10_pct": 44.6,
-      "median_bias_pct": -0.88
-    },
-    "0.25": {
-      "cells": 632,
-      "MdAPE_pct": 9.31,
-      "mean_abs_log_err_pct": 11.918,
-      "within_10_pct": 52.5,
-      "median_bias_pct": 0.54
-    },
-    "0.375": {
-      "cells": 632,
-      "MdAPE_pct": 7.81,
-      "mean_abs_log_err_pct": 10.168,
-      "within_10_pct": 62.0,
-      "median_bias_pct": 1.07
-    },
-    "0.5": {
-      "cells": 632,
-      "MdAPE_pct": 6.27,
-      "mean_abs_log_err_pct": 8.442,
-      "within_10_pct": 70.9,
-      "median_bias_pct": 1.36
-    },
-    "0.625": {
-      "cells": 632,
-      "MdAPE_pct": 5.13,
-      "mean_abs_log_err_pct": 6.778,
-      "within_10_pct": 77.5,
-      "median_bias_pct": 0.48
-    },
-    "0.75": {
-      "cells": 632,
-      "MdAPE_pct": 4.11,
-      "mean_abs_log_err_pct": 5.451,
-      "within_10_pct": 83.5,
-      "median_bias_pct": -0.04
-    },
-    "0.875": {
-      "cells": 632,
-      "MdAPE_pct": 3.77,
-      "mean_abs_log_err_pct": 4.668,
-      "within_10_pct": 90.0,
-      "median_bias_pct": -0.48
-    },
-    "1.0": {
-      "cells": 632,
-      "MdAPE_pct": 3.77,
-      "mean_abs_log_err_pct": 4.491,
-      "within_10_pct": 93.0,
-      "median_bias_pct": -0.61
-    }
-  },
-  "tests": {
+  "tests_half_b": {
     "ONS bedroom averages, Sep 2026": {
       "Council average, same for every home": {
-        "cells": 632,
+        "groups": 632,
         "MdAPE_pct": 21.42,
         "mean_abs_log_err_pct": 24.121,
-        "within_10_pct": 27.7,
+        "within_10_pct": 27.8,
         "median_bias_pct": 0.54
       },
       "Council x property type average": {
-        "cells": 632,
+        "groups": 632,
         "MdAPE_pct": 13.31,
         "mean_abs_log_err_pct": 15.649,
         "within_10_pct": 44.3,
         "median_bias_pct": -1.42
       },
-      "+ shared by value (beta 1.0)": {
-        "cells": 632,
-        "MdAPE_pct": 3.7,
-        "mean_abs_log_err_pct": 4.528,
-        "within_10_pct": 92.7,
-        "median_bias_pct": -0.56
+      "First version: slope 1.0, fitted to averages only": {
+        "groups": 632,
+        "MdAPE_pct": 3.08,
+        "mean_abs_log_err_pct": 3.727,
+        "within_10_pct": 96.5,
+        "median_bias_pct": 0.53
       },
-      "+ value and bedrooms (beta 1.0)": {
-        "cells": 632,
-        "MdAPE_pct": 3.07,
-        "mean_abs_log_err_pct": 3.726,
-        "within_10_pct": 96.7,
-        "median_bias_pct": 0.52
+      "+ value, one slope": {
+        "groups": 632,
+        "MdAPE_pct": 2.17,
+        "mean_abs_log_err_pct": 2.55,
+        "within_10_pct": 99.1,
+        "median_bias_pct": 0.94
+      },
+      "+ area and home value apart": {
+        "groups": 632,
+        "MdAPE_pct": 2.16,
+        "mean_abs_log_err_pct": 2.543,
+        "within_10_pct": 99.1,
+        "median_bias_pct": 0.96
+      },
+      "+ own slopes above typical value": {
+        "groups": 632,
+        "MdAPE_pct": 2.14,
+        "mean_abs_log_err_pct": 2.539,
+        "within_10_pct": 99.1,
+        "median_bias_pct": 0.96
       }
     },
     "ONS bedroom medians, Sep 2026": {
       "Council average, same for every home": {
-        "cells": 665,
+        "groups": 665,
         "MdAPE_pct": 27.74,
         "mean_abs_log_err_pct": 24.262,
         "within_10_pct": 27.2,
         "median_bias_pct": 7.3
       },
       "Council x property type average": {
-        "cells": 665,
+        "groups": 665,
         "MdAPE_pct": 11.8,
         "mean_abs_log_err_pct": 14.401,
         "within_10_pct": 40.0,
         "median_bias_pct": -0.37
       },
-      "+ shared by value (beta 1.0)": {
-        "cells": 665,
-        "MdAPE_pct": 4.29,
-        "mean_abs_log_err_pct": 6.608,
-        "within_10_pct": 83.6,
-        "median_bias_pct": -1.59
+      "First version: slope 1.0, fitted to averages only": {
+        "groups": 665,
+        "MdAPE_pct": 3.85,
+        "mean_abs_log_err_pct": 5.777,
+        "within_10_pct": 89.3,
+        "median_bias_pct": -0.67
       },
-      "+ value and bedrooms (beta 1.0)": {
-        "cells": 665,
-        "MdAPE_pct": 3.9,
-        "mean_abs_log_err_pct": 5.779,
-        "within_10_pct": 89.5,
-        "median_bias_pct": -0.64
+      "+ value, one slope": {
+        "groups": 665,
+        "MdAPE_pct": 2.71,
+        "mean_abs_log_err_pct": 3.567,
+        "within_10_pct": 94.9,
+        "median_bias_pct": 0.57
+      },
+      "+ area and home value apart": {
+        "groups": 665,
+        "MdAPE_pct": 2.68,
+        "mean_abs_log_err_pct": 3.545,
+        "within_10_pct": 95.0,
+        "median_bias_pct": 0.55
+      },
+      "+ own slopes above typical value": {
+        "groups": 665,
+        "MdAPE_pct": 2.68,
+        "mean_abs_log_err_pct": 3.535,
+        "within_10_pct": 95.2,
+        "median_bias_pct": 0.55
+      }
+    },
+    "ONS bedroom quartiles (lower and upper), Sep 2026": {
+      "Council average, same for every home": {
+        "groups": 665,
+        "MdAPE_pct": 23.04,
+        "mean_abs_log_err_pct": 24.694,
+        "within_10_pct": 24.4,
+        "median_bias_pct": 3.2
+      },
+      "Council x property type average": {
+        "groups": 665,
+        "MdAPE_pct": 13.62,
+        "mean_abs_log_err_pct": 15.602,
+        "within_10_pct": 39.5,
+        "median_bias_pct": -0.74
+      },
+      "First version: slope 1.0, fitted to averages only": {
+        "groups": 665,
+        "MdAPE_pct": 8.77,
+        "mean_abs_log_err_pct": 10.134,
+        "within_10_pct": 57.7,
+        "median_bias_pct": -1.67
+      },
+      "+ value, one slope": {
+        "groups": 665,
+        "MdAPE_pct": 2.93,
+        "mean_abs_log_err_pct": 3.899,
+        "within_10_pct": 93.9,
+        "median_bias_pct": 0.39
+      },
+      "+ area and home value apart": {
+        "groups": 665,
+        "MdAPE_pct": 2.88,
+        "mean_abs_log_err_pct": 3.854,
+        "within_10_pct": 94.0,
+        "median_bias_pct": 0.41
+      },
+      "+ own slopes above typical value": {
+        "groups": 665,
+        "MdAPE_pct": 2.82,
+        "mean_abs_log_err_pct": 3.831,
+        "within_10_pct": 94.1,
+        "median_bias_pct": 0.42
       }
     },
     "VOA bedroom medians, 2022-23": {
       "Council average, same for every home": {
-        "cells": 612,
+        "groups": 612,
         "MdAPE_pct": 22.89,
         "mean_abs_log_err_pct": 26.183,
         "within_10_pct": 24.0,
         "median_bias_pct": 2.21
       },
       "Council x property type average": {
-        "cells": 612,
+        "groups": 612,
         "MdAPE_pct": 11.24,
         "mean_abs_log_err_pct": 16.656,
         "within_10_pct": 42.3,
         "median_bias_pct": -3.62
       },
-      "+ shared by value (beta 1.0)": {
-        "cells": 612,
-        "MdAPE_pct": 6.47,
-        "mean_abs_log_err_pct": 8.076,
-        "within_10_pct": 71.4,
-        "median_bias_pct": -5.85
+      "First version: slope 1.0, fitted to averages only": {
+        "groups": 612,
+        "MdAPE_pct": 5.56,
+        "mean_abs_log_err_pct": 7.079,
+        "within_10_pct": 78.3,
+        "median_bias_pct": -4.85
       },
-      "+ value and bedrooms (beta 1.0)": {
-        "cells": 612,
-        "MdAPE_pct": 5.54,
-        "mean_abs_log_err_pct": 7.087,
-        "within_10_pct": 78.4,
-        "median_bias_pct": -4.82
+      "+ value, one slope": {
+        "groups": 612,
+        "MdAPE_pct": 4.43,
+        "mean_abs_log_err_pct": 5.704,
+        "within_10_pct": 85.5,
+        "median_bias_pct": -2.59
+      },
+      "+ area and home value apart": {
+        "groups": 612,
+        "MdAPE_pct": 4.38,
+        "mean_abs_log_err_pct": 5.698,
+        "within_10_pct": 85.5,
+        "median_bias_pct": -2.57
+      },
+      "+ own slopes above typical value": {
+        "groups": 612,
+        "MdAPE_pct": 4.37,
+        "mean_abs_log_err_pct": 5.692,
+        "within_10_pct": 85.1,
+        "median_bias_pct": -2.55
       }
     },
-    "London postcode districts, 2025-26": {
+    "London postcode districts, medians, 2025-26": {
       "Council average, same for every home": {
-        "cells": 571,
-        "MdAPE_pct": 19.55,
-        "mean_abs_log_err_pct": 21.593,
-        "within_10_pct": 28.5,
-        "median_bias_pct": 2.41
+        "groups": 299,
+        "MdAPE_pct": 20.27,
+        "mean_abs_log_err_pct": 22.116,
+        "within_10_pct": 29.4,
+        "median_bias_pct": 2.45
       },
       "Council x property type average": {
-        "cells": 571,
-        "MdAPE_pct": 12.81,
-        "mean_abs_log_err_pct": 17.54,
-        "within_10_pct": 37.0,
-        "median_bias_pct": -4.45
+        "groups": 299,
+        "MdAPE_pct": 13.06,
+        "mean_abs_log_err_pct": 18.15,
+        "within_10_pct": 35.8,
+        "median_bias_pct": -4.5
       },
-      "+ shared by value (beta 1.0)": {
-        "cells": 571,
-        "MdAPE_pct": 7.05,
-        "mean_abs_log_err_pct": 8.938,
-        "within_10_pct": 65.0,
-        "median_bias_pct": -2.33
+      "First version: slope 1.0, fitted to averages only": {
+        "groups": 299,
+        "MdAPE_pct": 6.84,
+        "mean_abs_log_err_pct": 8.683,
+        "within_10_pct": 67.6,
+        "median_bias_pct": -2.02
       },
-      "+ value and bedrooms (beta 1.0)": {
-        "cells": 571,
-        "MdAPE_pct": 6.99,
-        "mean_abs_log_err_pct": 8.606,
-        "within_10_pct": 66.5,
-        "median_bias_pct": -1.86
+      "+ value, one slope": {
+        "groups": 299,
+        "MdAPE_pct": 5.0,
+        "mean_abs_log_err_pct": 6.879,
+        "within_10_pct": 77.3,
+        "median_bias_pct": -2.45
+      },
+      "+ area and home value apart": {
+        "groups": 299,
+        "MdAPE_pct": 5.13,
+        "mean_abs_log_err_pct": 6.9,
+        "within_10_pct": 76.9,
+        "median_bias_pct": -2.56
+      },
+      "+ own slopes above typical value": {
+        "groups": 299,
+        "MdAPE_pct": 5.36,
+        "mean_abs_log_err_pct": 6.913,
+        "within_10_pct": 76.9,
+        "median_bias_pct": -2.48
       }
+    }
+  },
+  "final_by_bedrooms_held_out": {
+    "1": {
+      "groups": 158,
+      "median_err_pct": 0.49,
+      "within_10_pct": 99.4
+    },
+    "2": {
+      "groups": 158,
+      "median_err_pct": 1.96,
+      "within_10_pct": 100.0
+    },
+    "3": {
+      "groups": 158,
+      "median_err_pct": 0.89,
+      "within_10_pct": 99.4
+    },
+    "4+": {
+      "groups": 158,
+      "median_err_pct": 0.57,
+      "within_10_pct": 97.5
     }
   },
   "by_region": [
     {
       "region_name": "East of England",
       "homes": 301342,
-      "rent": 1174.0,
-      "yield_pct": 5.89
+      "rent": 1166.0,
+      "yield_pct": 5.86
+    },
+    {
+      "region_name": "South East",
+      "homes": 438571,
+      "rent": 1301.0,
+      "yield_pct": 6.02
     },
     {
       "region_name": "South West",
       "homes": 305458,
       "rent": 1083.0,
-      "yield_pct": 5.98
-    },
-    {
-      "region_name": "South East",
-      "homes": 438571,
-      "rent": 1308.0,
-      "yield_pct": 6.09
-    },
-    {
-      "region_name": "East Midlands",
-      "homes": 234038,
-      "rent": 879.0,
-      "yield_pct": 6.13
+      "yield_pct": 6.04
     },
     {
       "region_name": "Wales",
       "homes": 138486,
-      "rent": 795.0,
-      "yield_pct": 6.16
+      "rent": 791.0,
+      "yield_pct": 6.26
     },
     {
       "region_name": "London",
       "homes": 734544,
-      "rent": 2001.0,
-      "yield_pct": 6.34
+      "rent": 2026.0,
+      "yield_pct": 6.27
+    },
+    {
+      "region_name": "East Midlands",
+      "homes": 234038,
+      "rent": 877.0,
+      "yield_pct": 6.29
     },
     {
       "region_name": "West Midlands",
       "homes": 253210,
-      "rent": 917.0,
-      "yield_pct": 6.43
+      "rent": 922.0,
+      "yield_pct": 6.5
     },
     {
       "region_name": "Yorkshire & Humber",
       "homes": 269871,
-      "rent": 778.0,
-      "yield_pct": 7.25
+      "rent": 774.0,
+      "yield_pct": 7.12
     },
     {
       "region_name": "North West",
       "homes": 356235,
-      "rent": 879.0,
-      "yield_pct": 7.84
+      "rent": 882.0,
+      "yield_pct": 7.66
     },
     {
       "region_name": "North East",
       "homes": 119188,
-      "rent": 709.0,
-      "yield_pct": 8.94
+      "rent": 716.0,
+      "yield_pct": 8.66
     }
   ],
-  "final_by_bedrooms_held_out": {
-    "1": {
-      "groups": 158,
-      "median_err_pct": -0.29,
-      "within_10_pct": 96.8
+  "london_by_value": [
+    {
+      "band": "under \u00a3300k",
+      "homes": 200071,
+      "rent": 1534.0,
+      "yield_pct": 7.75
     },
-    "2": {
-      "groups": 158,
-      "median_err_pct": 3.49,
-      "within_10_pct": 100.0
+    {
+      "band": "\u00a3300k-500k",
+      "homes": 309374,
+      "rent": 2018.0,
+      "yield_pct": 6.3
     },
-    "3": {
-      "groups": 158,
-      "median_err_pct": -1.27,
-      "within_10_pct": 98.7
+    {
+      "band": "\u00a3500k-750k",
+      "homes": 145707,
+      "rent": 2583.0,
+      "yield_pct": 5.28
     },
-    "4+": {
-      "groups": 158,
-      "median_err_pct": -0.74,
-      "within_10_pct": 91.1
+    {
+      "band": "\u00a3750k-1m",
+      "homes": 40175,
+      "rent": 3207.0,
+      "yield_pct": 4.54
+    },
+    {
+      "band": "\u00a31m-2m",
+      "homes": 31942,
+      "rent": 4073.0,
+      "yield_pct": 3.84
+    },
+    {
+      "band": "\u00a32m+",
+      "homes": 7275,
+      "rent": 6047.0,
+      "yield_pct": 2.65
     }
-  }
+  ]
 }

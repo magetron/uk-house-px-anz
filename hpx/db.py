@@ -16,6 +16,7 @@ def connect(memory_limit: str | None = None) -> duckdb.DuckDBPyConnection:
     tmp.mkdir(parents=True, exist_ok=True)
     con.execute(f"SET temp_directory = '{config.posix(tmp)}'")
     con.execute("SET preserve_insertion_order = false")
+    con.execute(f"SET threads = {config.THREADS}")
     register_macros(con)
     return con
 

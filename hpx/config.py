@@ -1,4 +1,4 @@
-"""Paths. Override with environment variables HPX_ROOT, HPX_DATA, HPX_WORK."""
+"""Paths and threads. Override with environment variables HPX_ROOT, HPX_DATA, HPX_WORK, HPX_THREADS."""
 from __future__ import annotations
 
 import os
@@ -9,6 +9,8 @@ DATA = Path(os.environ.get("HPX_DATA", ROOT / "data"))
 WORK = Path(os.environ.get("HPX_WORK", ROOT / "work"))
 REPO = Path(__file__).resolve().parents[1]
 REPORTS = REPO / "reports"
+# CPU threads for DuckDB and LightGBM. Set lower (e.g. 12 of 16) to keep other programs on the PC responsive.
+THREADS = int(os.environ.get("HPX_THREADS", os.cpu_count() or 4))
 
 PPD_CSV = DATA / "price-paid-data" / "pp-complete.csv"
 EPC_GLOB = DATA / "epc" / "certificates" / "certificates-*.csv"

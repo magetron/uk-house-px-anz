@@ -114,26 +114,28 @@ There is no open record of individual rents, so rents are anchored to ONS statis
 
 1. Rented stock: 3.15M homes whose latest EPC, lodged in the last 10 years, says "rented (private)".
 2. Each is valued at September 2026 with the national LightGBM (same features as for sales; never-sold homes take their type from the EPC).
-3. Within each council x property type, the ONS geometric mean rent is shared out: `log rent = log ONS[council, type] + beta * log value + gamma[bedrooms] - (cell mean of the same)`. Each cell's geometric mean then equals the ONS figure.
-4. beta and gamma are fitted on half the councils' ONS bedroom averages (mean absolute log error). The other half, and three other sources, are only used to test.
+3. Within each council x property type, the ONS geometric mean rent is shared out: `log rent = log ONS[council, type] + slope * log value + bedroom effect - (cell mean of the same)`. Each cell's geometric mean then equals the ONS figure. A slope of 1 means rent rises in step with value (every home in the cell has the same gross yield); below 1, dearer homes have lower yields.
+4. Councils are split in two by code. The slope and bedroom effects are fitted on half A against three sources at once, each weighted equally (mean absolute log error): ONS bedroom geometric means, ONS bedroom lower quartile / median / upper quartile, and ONS London postcode-district quartiles for districts in half A councils. Half B, and the VOA 2022-23 statistics, are only used to test.
 
-Held-out median error (share of groups within 10% in brackets); a group is one area's 1, 2, 3 or 4+ bed homes:
+Held-out median error (share of groups within 10% in brackets); a group is one area's homes with a given number of bedrooms. London districts are those in half B councils (299 groups):
 
-| Method | ONS averages, Sep 2026 | ONS medians, Sep 2026 | VOA medians, 2022-23 | London postcode districts, 2025-26 |
-|---|---:|---:|---:|---:|
-| Council average for every home | 21.4% (28%) | 27.7% (27%) | 22.9% (24%) | 19.6% (29%) |
-| Council x property type | 13.3% (44%) | 11.8% (40%) | 11.2% (42%) | 12.8% (37%) |
-| + shared by value (beta 1.0) | 3.7% (93%) | 4.3% (84%) | 6.5% (71%) | 7.1% (65%) |
-| + value and bedrooms (final) | 3.1% (97%) | 3.9% (90%) | 5.5% (78%) | 7.0% (67%) |
+| Method | ONS averages | ONS medians | ONS lower and upper quartiles | VOA medians, 2022-23 | London postcode districts |
+|---|---:|---:|---:|---:|---:|
+| Council average for every home | 21.4% (28%) | 27.7% (27%) | 23.0% (24%) | 22.9% (24%) | 20.3% (29%) |
+| Council x property type | 13.3% (44%) | 11.8% (40%) | 13.6% (40%) | 11.2% (42%) | 13.1% (36%) |
+| First version: slope 1.0, fitted to averages only | 3.1% (97%) | 3.9% (89%) | 8.8% (58%) | 5.6% (78%) | 6.8% (68%) |
+| Slope 0.475, fitted to averages and quartiles (final) | 2.2% (99%) | 2.7% (95%) | 2.9% (94%) | 4.4% (86%) | 5.0% (77%) |
+
+The final model: rent rises with value to the power 0.475 within a council and type, so a home worth twice as much rents for about 1.39 times as much. Bedroom effects at the same value: 1 bed 0.93x, 3 bed 1.11x, 4+ bed 1.32x the 2 bed rent. Two richer variants were tried and not kept, because neither lowered the half A error by 0.05 points: separate slopes for the area's price level (postcode district) and the home's difference from it (0.45 and 0.475), and extra slopes above the typical value.
 
 Lessons from getting there:
 
 - ONS "rental price" is a geometric mean (PIPR notes), so the anchor is geometric.
 - EPCs give habitable rooms, not bedrooms. `rooms - 1` put 27% of rented homes in 4+ beds against 7.5% of ONS rents, and every 4+ group came out about 26% low. `rooms - 2` for houses with 4+ rooms (living + dining) gives a mix close to the ONS one (2 bed: 45.5% vs 43.1%).
-- Fitting on the median error let the search write off the 4+ group (a quarter of the groups); the mean error does not. `rent.md` now reports error by bedroom group.
-- beta settled at 1.0, the top of the grid searched, so rent rises in proportion to value within a council and type. A wider grid is worth a try.
+- With the median error as the objective, the 4+ group (a quarter of the groups) could be far off without changing the score; the mean error counts every group. `rent.md` reports error by bedroom group.
+- Averages alone cannot pin down the slope: the first version, fitted only to bedroom averages, ended at 1.0 (the top of its grid), giving every home in a cell the same yield. Its spread of rents within a group was more than twice the ONS spread (median log upper/lower quartile ratio 0.28 vs 0.13), and in London it overstated rents in dearer districts (about 4% for each 10% of district value, within the same council). Adding the quartiles and the London districts to the fit brought the slope down to 0.475 and improved every held-out test.
 
-Median gross yield (12 x rent / value) runs from 5.9% (East of England) to 8.9% (North East); London 6.3% (`rent_yield_by_region.png`). These yields come from our values and ONS-anchored rents, not from observed lets.
+Median gross yield (12 x rent / value) runs from 5.9% (East of England) to 8.7% (North East); London 6.3% (`rent_yield_by_region.png`). Within London it falls from 7.8% for homes under £300k to 4.5% at £750k-1m and 2.7% above £2m (`rent_yield_london_by_value.png`). These yields come from our values and ONS-anchored rents, not from observed lets. The model has no noise term, so it compares its spread of rents directly with the ONS quartiles.
 
 ## Next ideas
 
