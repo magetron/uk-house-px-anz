@@ -56,6 +56,7 @@ addEventListener('keydown', e => {
 </header>
 <div id="panes">
   <aside id="side"><div id="tabs"><button data-tab="view" class="on">In view</button><button data-tab="sale" hidden>For sale</button><button data-tab="picks" hidden>Claude's picks</button></div>
+    <label id="salesortbox" hidden>Sort <select id="salesort">{% for k, v in sale_sorts.items() %}<option value="{{ k }}">{{ v[1] }}</option>{% endfor %}</select></label>
     <div id="summary"></div><ol id="list"></ol></aside>
   <div id="mapwrap"><div id="map"></div>
     <div id="legend"><div>Model value vs last sale, in today's money</div><div class="bar"></div>
@@ -89,7 +90,7 @@ def same_machine_only():
 
 @app.get("/")
 def page():
-    return render_template_string(PAGE, term_port=TERM_PORT, tiles=TILES, sorts=data.SORTS)
+    return render_template_string(PAGE, term_port=TERM_PORT, tiles=TILES, sorts=data.SORTS, sale_sorts=data.SALE_SORTS)
 
 
 @app.get("/api/version")

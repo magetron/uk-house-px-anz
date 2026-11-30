@@ -84,6 +84,7 @@
     if ($('since').value) p.set('since', $('since').value);
     if ($('odd').checked) p.set('odd', '1');
     if (place) p.set('place', place.kind + ':' + place.code);
+    if (tab === 'sale') p.set('salesort', $('salesort').value);
     return p;
   }
   let timer = null;
@@ -91,9 +92,11 @@
 
   // ---------------------------------------------------------------- drawing
   let seq = 0, tab = 'view', viewHomes = [], saleHomes = [], picks = {title: '', homes: []}, keepList = false;
-  const LEGEND = {view: 'Model value vs last sale, in today\'s money', sale: 'Model value vs asking price, against the area\'s usual'};
+  const LEGEND = {view: 'Model value vs last sale, in today\'s money', sale: 'Model value vs asking price, against the area\'s usual',
+                  saleRaw: 'Model value vs asking price'};
+  const byArea = () => $('salesort').value === 'area';
   async function refresh() {
-    $('legend').firstElementChild.textContent = LEGEND[tab] || LEGEND.view;
+    $('legend').firstElementChild.textContent = tab === 'sale' && !byArea() ? LEGEND.saleRaw : LEGEND[tab] || LEGEND.view;
     if (tab === 'sale') return refreshSale();
     const mine = ++seq, p = params(), sameList = keepList, summary = $('summary').textContent;
     keepList = false;
@@ -169,9 +172,11 @@
   const saleFacts = h => [h.subtype || TYPES[h.ptype] || HOUSE[h.ptype], beds(h.beds), h.area_m2 ? Math.round(h.area_m2) + ' m²' : '',
                           h.tenure ? title(h.tenure.replace(/_/g, ' ')) : ''].filter(Boolean).join(' · ');
   const saleFlags = h => [h.short_lease && 'short lease', h.shared_ownership && 'shared ownership', h.retirement && 'retirement',
+                          h.cash_only && 'cash buyers only',
                           h.auction && 'auction', h.development && 'new home'].filter(Boolean);
-  const saleTag = h => h.rel_gap_pct == null ? '<span class="gap" style="--dot:transparent">no comparison</span>'
-                                             : `<span class="gap" style="--dot:${gapColour(h.rel_gap_pct)}">${pct(h.rel_gap_pct)}</span>`;
+  const saleGap = h => byArea() ? h.rel_gap_pct : h.gap_pct;
+  const saleTag = (h, g = saleGap(h)) => g == null ? '<span class="gap" style="--dot:transparent">no comparison</span>'
+                                                   : `<span class="gap" style="--dot:${gapColour(g)}">${pct(g)}</span>`;
   async function refreshSale() {
     const mine = ++seq, p = params(), sameList = keepList, summary = $('summary').textContent;
     keepList = false;
@@ -182,10 +187,11 @@
       if (mine !== seq) return;
       layer.clearLayers();
       for (const h of s.homes) {
-        const c = gapColour(h.rel_gap_pct);
+        const c = gapColour(saleGap(h));
         L.circleMarker([h.lat, h.lon], {renderer, radius: 7, fillColor: c || SURFACE, fillOpacity: 0.95,
                                         color: colour('--text-primary'), weight: 1.5})
-          .bindTooltip(`Asking ${short(h.price)} · model ${short(h.model_value)}` + (h.rel_gap_pct == null ? '' : ' · ' + pct(h.rel_gap_pct) + ' vs area'))
+          .bindTooltip(`Asking ${short(h.price)} · model ${short(h.model_value)}` +
+                       (saleGap(h) == null ? '' : ' · ' + pct(saleGap(h)) + (byArea() ? ' vs area' : '')))
           .on('click', e => openSale(h, e.latlng))
           .addTo(layer);
       }
@@ -193,8 +199,9 @@
       saleHomes = s.homes;
       $('summary').textContent = `${s.count.toLocaleString('en-GB')} for sale in view` +
         (s.count > s.homes.length ? ` (showing ${s.homes.length.toLocaleString('en-GB')})` : '') +
-        ' · cheapest against the model for their area first' +
-        ($('odd').checked ? '' : ' · short leases, shared ownership, retirement, auctions and new homes left out (tick odd sales)');
+        ' · ' + $('salesort').selectedOptions[0].textContent.toLowerCase() + ' first' +
+        ($('odd').checked ? '' : ' · left out: short leases, shared ownership, retirement, cash buyers only, auctions, new homes, '
+                                 + 'and gaps beyond −50% or +100% (tick odd sales)');
       saleList(saleHomes);
     } catch (e) {
       if (mine === seq) $('summary').textContent = 'Could not load: ' + e;
@@ -230,7 +237,7 @@
       <tr><td>Model, from ${h.n_comps || 0} similar homes ${from}</td><td class="num">${h.model_value ? gbp(h.model_value) : '–'}</td></tr>
       <tr><td>Model vs asking</td><td class="num">${pct(h.gap_pct)}</td></tr>
       <tr><td>Usual for listings in ${esc(h.district)}</td><td class="num">${pct(h.usual_gap)}</td></tr>
-      <tr><td>Against the area's usual</td><td class="num">${saleTag(h)}</td></tr></table>
+      <tr><td>Against the area's usual</td><td class="num">${saleTag(h, h.rel_gap_pct)}</td></tr></table>
       ${saleFlags(h).length ? `<div class="warn">${esc('Flagged: ' + saleFlags(h).join(', '))}</div>` : ''}
       <div class="warn">The model compares similar homes nearby, not this one: lease length, condition and outlook are not in it.</div>
       <div class="links"><span>${a(h.url, 'Listing')}</span>
@@ -373,8 +380,11 @@
   // ---------------------------------------------------------------- tabs and Claude's picks
   const tabs = document.querySelectorAll('#tabs button');
   const tabButton = t => document.querySelector(`#tabs button[data-tab="${t}"]`);
+  $('salesort').value = recall('salesort') || 'area';
+  $('salesort').onchange = () => { remember('salesort', $('salesort').value); refresh(); };
   const setTab = t => {
     tab = t;
+    $('salesortbox').hidden = t !== 'sale';
     tabs.forEach(b => b.classList.toggle('on', b.dataset.tab === t));
     if (t === 'picks') {
       list(picks.homes);

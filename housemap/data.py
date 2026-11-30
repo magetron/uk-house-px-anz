@@ -138,8 +138,15 @@ def homes(args, limit: int) -> list[dict]:
 
 SALE_COLS = ["id", "lat", "lon", "address", "district", "ptype", "subtype", "beds", "bedrooms", "bathrooms", "area_m2",
              "tenure", "price", "price_qualifier", "model_value", "gap_pct", "usual_gap", "rel_gap_pct", "comps_from",
-             "n_comps", "shared_ownership", "retirement", "short_lease", "auction", "development", "ordinary",
+             "n_comps", "shared_ownership", "retirement", "cash_only", "short_lease", "auction", "development", "ordinary",
              "added_or_reduced", "agent", "url"]
+
+
+SALE_SORTS = {  # key: (SQL, label shown in the app)
+    "area": ("rel_gap_pct DESC NULLS LAST", "Cheapest against the model for their area"),
+    "below": ("gap_pct DESC NULLS LAST", "Asking furthest below the model"),
+    "above": ("gap_pct ASC NULLS LAST", "Asking furthest above the model"),
+}
 
 
 def listings_version() -> float:
@@ -166,15 +173,17 @@ def listings(args, limit: int) -> dict:
         if v is not None:
             conds.append(sql)
             params.append(v)
-    if args.get("odd") != "1":                     # short leases, shared ownership, retirement, auctions, new homes
-        conds.append("ordinary")
+    if args.get("odd") != "1":                     # short leases, shared ownership, retirement, auctions, new homes,
+        conds.append("ordinary")                   # and gaps too big to be a price (mostly part shares, short leases)
+        conds.append(f"(gap_pct IS NULL OR gap_pct BETWEEN {PLAUSIBLE[0]} AND {PLAUSIBLE[1]})")
     cur = connection()
     src = f"read_parquet('{LISTINGS.as_posix()}')"
     w = " AND ".join(conds)
     n = cur.execute(f"SELECT count(*) FROM {src} WHERE {w}", params).fetchone()[0]
     have = {r[0] for r in cur.execute(f"DESCRIBE SELECT * FROM {src}").fetchall()}
     rows = cur.execute(f"""SELECT {', '.join(c for c in SALE_COLS if c in have)} FROM {src} WHERE {w}
-                           ORDER BY rel_gap_pct DESC NULLS LAST LIMIT {int(limit)}""", params)
+                           ORDER BY {SALE_SORTS.get(args.get("salesort"), SALE_SORTS["area"])[0]}
+                           LIMIT {int(limit)}""", params)
     cols = [d[0] for d in rows.description]
     return {"count": n, "homes": [dict(zip(cols, r)) for r in rows.fetchall()]}
 
