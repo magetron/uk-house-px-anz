@@ -142,10 +142,12 @@ SALE_COLS = ["id", "lat", "lon", "address", "district", "ptype", "subtype", "bed
              "added_or_reduced", "agent", "url"]
 
 
-SALE_SORTS = {  # key: (SQL, label shown in the app)
-    "area": ("rel_gap_pct DESC NULLS LAST", "Cheapest against the model for their area"),
-    "below": ("gap_pct DESC NULLS LAST", "Asking furthest below the model"),
-    "above": ("gap_pct ASC NULLS LAST", "Asking furthest above the model"),
+SALE_SORTS = {  # key: (SQL, label shown in the app); the gap is the model value vs the asking price
+    "area": ("rel_gap_pct DESC NULLS LAST", "Cheap for their area (gap vs the district's usual)"),
+    "below": ("gap_pct DESC NULLS LAST", "Biggest gap: model above asking, %"),
+    "pounds": ("model_value - price DESC NULLS LAST", "Biggest gap: model above asking, £"),
+    "abs": ("abs(gap_pct) DESC NULLS LAST", "Biggest gap either way, %"),
+    "above": ("gap_pct ASC NULLS LAST", "Biggest gap: model below asking, %"),
 }
 
 
@@ -173,6 +175,8 @@ def listings(args, limit: int) -> dict:
         if v is not None:
             conds.append(sql)
             params.append(v)
+    if args.get("sized") == "1":                   # without a floor area the model value is a guess from bedrooms
+        conds.append("area_m2 IS NOT NULL")
     if args.get("odd") != "1":                     # short leases, shared ownership, retirement, auctions, new homes,
         conds.append("ordinary")                   # and gaps too big to be a price (mostly part shares, short leases)
         conds.append(f"(gap_pct IS NULL OR gap_pct BETWEEN {PLAUSIBLE[0]} AND {PLAUSIBLE[1]})")

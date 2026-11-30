@@ -36,7 +36,7 @@ unless asked.
   district), `rel_gap_pct` (gap minus usual: positive = cheap for its area), `comps_from`, `n_comps`, flags
   `short_lease`, `shared_ownership`, `retirement`, `cash_only`, `auction`, `development`, `ordinary`, and `url`. The app
   leaves out flagged listings and gaps beyond -50% or +100% unless "odd sales" is ticked; its sort box ranks by
-  `rel_gap_pct` or by `gap_pct` either way. Rightmove's terms
+  `rel_gap_pct`, `gap_pct` (%, either way) or model minus asking (£), and can keep only listings with a floor area. Rightmove's terms
   prohibit automated collection: don't fetch listing pages or run the collector unless Patrick asks.
 - Investment questions: give the data and what it shows; you're not a licensed financial adviser, so no personal advice.
 - You may change the app itself (`housemap/web.py`, `data.py`, `static/app.js`, `app.css`). The map server restarts on

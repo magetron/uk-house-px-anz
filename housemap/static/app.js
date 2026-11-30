@@ -85,6 +85,7 @@
     if ($('odd').checked) p.set('odd', '1');
     if (place) p.set('place', place.kind + ':' + place.code);
     if (tab === 'sale') p.set('salesort', $('salesort').value);
+    if (tab === 'sale' && $('sized').checked) p.set('sized', '1');
     return p;
   }
   let timer = null;
@@ -175,8 +176,10 @@
                           h.cash_only && 'cash buyers only',
                           h.auction && 'auction', h.development && 'new home'].filter(Boolean);
   const saleGap = h => byArea() ? h.rel_gap_pct : h.gap_pct;
-  const saleTag = (h, g = saleGap(h)) => g == null ? '<span class="gap" style="--dot:transparent">no comparison</span>'
-                                                   : `<span class="gap" style="--dot:${gapColour(g)}">${pct(g)}</span>`;
+  const pounds = v => (v > 0 ? '+' : v < 0 ? '−' : '') + short(Math.abs(v));
+  const saleTag = (h, g = saleGap(h), money = $('salesort').value === 'pounds') => g == null
+    ? '<span class="gap" style="--dot:transparent">no comparison</span>'
+    : `<span class="gap" style="--dot:${gapColour(g)}">${money ? pounds(h.model_value - h.price) : pct(g)}</span>`;
   async function refreshSale() {
     const mine = ++seq, p = params(), sameList = keepList, summary = $('summary').textContent;
     keepList = false;
@@ -199,7 +202,8 @@
       saleHomes = s.homes;
       $('summary').textContent = `${s.count.toLocaleString('en-GB')} for sale in view` +
         (s.count > s.homes.length ? ` (showing ${s.homes.length.toLocaleString('en-GB')})` : '') +
-        ' · ' + $('salesort').selectedOptions[0].textContent.toLowerCase() + ' first' +
+        ' · sorted by ' + $('salesort').selectedOptions[0].textContent.replace(/^./, c => c.toLowerCase()) +
+        ($('sized').checked ? ' · floor area given only' : '') +
         ($('odd').checked ? '' : ' · left out: short leases, shared ownership, retirement, cash buyers only, auctions, new homes, '
                                  + 'and gaps beyond −50% or +100% (tick odd sales)');
       saleList(saleHomes);
@@ -237,7 +241,8 @@
       <tr><td>Model, from ${h.n_comps || 0} similar homes ${from}</td><td class="num">${h.model_value ? gbp(h.model_value) : '–'}</td></tr>
       <tr><td>Model vs asking</td><td class="num">${pct(h.gap_pct)}</td></tr>
       <tr><td>Usual for listings in ${esc(h.district)}</td><td class="num">${pct(h.usual_gap)}</td></tr>
-      <tr><td>Against the area's usual</td><td class="num">${saleTag(h, h.rel_gap_pct)}</td></tr></table>
+      <tr><td>Model minus asking</td><td class="num">${h.model_value ? pounds(h.model_value - h.price) : '–'}</td></tr>
+      <tr><td>Against the area's usual</td><td class="num">${saleTag(h, h.rel_gap_pct, false)}</td></tr></table>
       ${saleFlags(h).length ? `<div class="warn">${esc('Flagged: ' + saleFlags(h).join(', '))}</div>` : ''}
       <div class="warn">The model compares similar homes nearby, not this one: lease length, condition and outlook are not in it.</div>
       <div class="links"><span>${a(h.url, 'Listing')}</span>
@@ -381,7 +386,10 @@
   const tabs = document.querySelectorAll('#tabs button');
   const tabButton = t => document.querySelector(`#tabs button[data-tab="${t}"]`);
   $('salesort').value = recall('salesort') || 'area';
+  if (!$('salesort').value) $('salesort').value = 'area';                 // a remembered sort that no longer exists
   $('salesort').onchange = () => { remember('salesort', $('salesort').value); refresh(); };
+  $('sized').checked = !!recall('sized');
+  $('sized').onchange = () => { remember('sized', $('sized').checked); refresh(); };
   const setTab = t => {
     tab = t;
     $('salesortbox').hidden = t !== 'sale';
