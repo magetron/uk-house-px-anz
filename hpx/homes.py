@@ -10,6 +10,7 @@ One row per home (latest EPC certificate per property) in work/homes.parquet:
              reference month, as if the home sold then, with its 80% range
              (reports/value_ranges.json, from the model stage)
   gap        value / last sale moved to the reference month - 1 ("discrepancy" in the app)
+  odd sale   last sales that look below market are flagged, and those homes valued without their own sales
   rent       the rent stage's model (ONS anchor by council x type, shared by value and bedrooms), gross yield
 
 Shared with the rent stage: `load_homes` and `features` build the model's features for homes that are not being sold.
@@ -150,9 +151,14 @@ class Valuer:
         self.levels = [lv for lv in models.ALL_TE_LEVELS if "te_" + "_".join(lv) in self.feats]
         self.net, self.w = models.load_final()                # neural network blended in, when saved
 
-    def __call__(self, raw: pd.DataFrame, ref: pd.Timestamp) -> pd.DataFrame:
-        """Features plus `value`, the model's price for each home at the reference month."""
+    def __call__(self, raw: pd.DataFrame, ref: pd.Timestamp, ignore_sales: bool = False) -> pd.DataFrame:
+        """Features plus `value`, the model's price for each home at the reference month. With `ignore_sales`, as if
+        the home had never sold (its own sales already stay out of the location encodings)."""
         st = features(raw, ref, self.keep_fuel, self.keep_glaze)
+        if ignore_sales:
+            st["has_prev"], st["n_prev_sales"] = 0.0, 0.0
+            for c in ("log_prev_adj", "years_since_prev", "prev_same_ptype", "prev_new_build"):
+                st[c] = np.nan
         train = self.train.copy()
         models.target_encode(train, [st], levels=self.levels)
         models.set_categories(train, [st])
@@ -247,7 +253,76 @@ def run() -> None:
     locate(con, parts)
     for p in parts:
         p.unlink()
+    flag_odd_sales(con, valuer, ref)
     places(con)
+
+
+# A last standard sale looks below market (a shared-ownership part share, a Right to Buy discount, a sale between
+# relatives) when the model values the home far above it, or well above it while the sale before was much higher.
+# How these were chosen: DESIGN.md, "Odd last sales".
+ODD_GAP = 50            # value at least this % above the last sale in today's money
+ODD_GAP_PREV = 20       # or at least this % above it, and
+ODD_PREV = 1.4          # the sale before at least this many times the last sale, both in today's money
+
+
+def flag_odd_sales(con, valuer: Valuer, ref: pd.Timestamp) -> None:
+    """Adds `odd_sale`, `prev_price_now` and `prev_date` (the sale before the last standard sale, any kind, at least
+    £10,000 in today's money) to homes.parquet, and values the flagged homes again without their own sales: an odd
+    sale says little about the home's price, and the model's previous-sale features would pull the value towards it."""
+    homes, sales = posix(config.work("homes")), posix(config.work("sales"))
+    if "odd_sale" in {r[0] for r in con.execute(f"DESCRIBE SELECT * FROM '{homes}'").fetchall()}:
+        print("[hpx] homes.parquet is already flagged; run the whole homes stage to rebuild it", flush=True)
+        return
+    with db.step("flag odd last sales and value those homes without their own sales"):
+        con.execute(f"""
+            CREATE OR REPLACE TEMP TABLE prev AS
+            WITH sp AS (SELECT s.epc_prop_id AS id, s.sale_date, s.price, max(s.prev_price_adj) AS prev_price_now,
+                               max(s.prev_sale_date) AS prev_date
+                        FROM '{sales}' s WHERE {MARKET} AND s.prev_price_adj >= 10000 GROUP BY ALL)
+            SELECT h.id, sp.prev_price_now, sp.prev_date,
+                   coalesce(h.gap_pct >= {ODD_GAP} OR (h.gap_pct >= {ODD_GAP_PREV}
+                            AND sp.prev_price_now >= {ODD_PREV} * h.last_price_now), FALSE) AS odd_sale
+            FROM '{homes}' h LEFT JOIN sp ON sp.id = h.id AND sp.sale_date = h.last_date AND sp.price = h.last_price
+            WHERE h.last_price IS NOT NULL""")
+        # Valued as if never sold, the model puts ordinary sold homes about 6% lower (probably because homes that had
+        # not sold since 1995 sell cheaper). So also value a sample of ordinary sold homes that way, and scale the
+        # flagged homes' values back up by the median shift for their type, in London or not.
+        con.register("redo", con.sql(f"""
+            SELECT id, odd_sale, ptype || '|' || (region = 'E12000007')::INT::VARCHAR AS grp, value AS value_now
+            FROM '{homes}' h JOIN prev p USING (id)
+            WHERE odd_sale OR (abs(gap_pct) < 20 AND hash(id) % 200 = 0)""").df())
+        st = valuer(load_homes(con, ref, "AND epc_prop_id IN (SELECT id FROM redo)"), ref, ignore_sales=True)
+        st = st.merge(con.sql("SELECT * FROM redo").df(), left_on="epc_prop_id", right_on="id", suffixes=("", "_redo"))
+        ok = ~st.odd_sale
+        shift = (st.value_now[ok] / st.value[ok]).groupby(st.grp[ok]).median()
+        st = st[st.odd_sale].copy()
+        f = st.grp.map(shift).fillna(float(shift.median())).to_numpy()
+        for c in ("value", "value_lo", "value_hi"):
+            st[c] = st[c].to_numpy() * f
+        st["rent_month"] = rent_for(st, ref)
+        new = table(st)[["id", "value", "value_lo", "value_hi", "rent_month", "gap_pct", "yield_pct"]]
+        print("[hpx] never-sold shift by type|London: " + ", ".join(f"{k} x{v:.3f}" for k, v in shift.items()), flush=True)
+        del st
+        con.register("revalued", new)
+        tmp = config.work("homes_tmp")
+        con.execute(f"""
+            COPY (
+              SELECT h.* REPLACE (coalesce(r.value, h.value) AS value, coalesce(r.value_lo, h.value_lo) AS value_lo,
+                                  coalesce(r.value_hi, h.value_hi) AS value_hi,
+                                  coalesce(r.rent_month, h.rent_month) AS rent_month,
+                                  coalesce(r.gap_pct, h.gap_pct) AS gap_pct, coalesce(r.yield_pct, h.yield_pct) AS yield_pct),
+                     p.odd_sale, p.prev_price_now, p.prev_date
+              FROM '{homes}' h LEFT JOIN prev p USING (id) LEFT JOIN revalued r USING (id)
+              ORDER BY h.region, h.district, h.lat
+            ) TO '{posix(tmp)}' (FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE 100000)""")
+        s = con.sql(f"""SELECT count(*) FILTER (WHERE r.id IS NOT NULL) AS n, avg(p.odd_sale::INT) AS share,
+                               median(r.value / h.value) AS change
+                        FROM '{homes}' h JOIN prev p USING (id) LEFT JOIN revalued r USING (id)""").df().iloc[0]
+        final = config.work("homes")
+        final.unlink()
+        tmp.rename(final)
+    print(f"[hpx] odd last sales: {int(s.n):,} homes ({s.share:.1%} of homes with a sale); their values moved by "
+          f"x{s.change:.2f} at the median when valued without their own sales", flush=True)
 
 
 def places(con) -> None:

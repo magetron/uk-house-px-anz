@@ -175,9 +175,9 @@ from OS Open UPRN (the EPC carries the UPRN for 98%), else at the centre of its 
 
 - the last standard market sale (Price Paid category A, at least £10,000), and that price moved to the reference month
   with the local UK HPI;
-- the gap between the two: positive when the model's value is above the indexed last sale. Very large gaps are mostly
-  lease or part-share sales, or big works since the sale, so the app leaves gaps below -50% or above +100% out of
-  gap-sorted lists unless asked;
+- the gap between the two: positive when the model's value is above the indexed last sale. Last sales that look below
+  market are flagged (next section); the app leaves them, and gaps below -50% or above +100%, out of gap lists, gap
+  filters and gap colours unless "odd sales" is ticked;
 - an 80% range for the value (below).
 
 House Map (`housemap/`) shows them: postcode districts or sectors when zoomed out, every home at street level, a list of
@@ -185,6 +185,42 @@ the homes in view or in a chosen place (council, postcode district, town, postco
 links out to Rightmove, Zoopla and Google Maps for each home (there are no asking prices to compare: Rightmove's terms
 prohibit scraping). It is built like Banker: its own window, a local server, Claude Code in a pane on the right that can
 query the data and pin homes onto the map.
+
+## Odd last sales
+
+Some category A sales are not a full price for the whole home: shared-ownership part shares, discounted sales such as
+Right to Buy, sales between relatives. They show up as a model value far above the indexed sale, and they topped House
+Map's gap lists. The gap alone can't tell such a sale from a model error, so we checked it against evidence the
+valuation doesn't use: the same home's sale before (any kind, at least £10,000 in today's money). Among homes valued
+within 20% of their last sale, 3.3% had a sale before worth 1.4 times the last or more; the share rises with the gap
+(homes with a standard sale, Sep 2026 data):
+
+| Value vs last sale | Homes | With a sale before | Sale before ≥ 1.4 × last |
+|---|---:|---:|---:|
+| -20% to +20% | 10,508,385 | 6,321,712 | 3.3% |
+| +20% to +35% | 441,266 | 161,617 | 21.9% |
+| +35% to +50% | 143,755 | 48,434 | 36.6% |
+| +50% to +67% | 74,213 | 23,725 | 46.2% |
+| +67% to +100% | 62,257 | 18,608 | 55.0% |
+| +100% or more | 60,337 | 16,264 | 66.8% |
+
+The rule (`hpx/homes.py`, `flag_odd_sales`): the value is at least 50% above the last sale, or at least 20% above it
+and the sale before was at least 1.4 times the last. A high sale before on its own is not enough: for 2,500 sampled
+homes with a gap under 20% and such a sale before, valuing them without their own sales left the median gap at +0.7%,
+so their last sale fits the model's view of the home. The rule flags 249,829 homes, 2.0% of homes with a standard
+sale (5.1% of those last sold before 2000, 1.6% of those sold since 2015). Four in five are houses. Of flagged homes
+with a sale before, 48% (last sold before 2000) to 83% (sold since 2015) had that sale at 1.4 times the last or more.
+
+A flagged home is valued again without its own sales, since the previous-sale features pull the value towards the
+odd price. For 2,500 sampled homes at least 50% above their last sale this raised the value by 7% at the median, and
+90% stayed at least 50% above the sale. Valued that way, though, ordinary sold homes come out about 6% lower (probably
+because homes that had not sold since 1995 sell cheaper, which the model has learnt), so each run measures that shift on a 1-in-200
+sample of ordinary sold homes, by property type and London or not, and scales the flagged homes' values back up by it
+(x1.05 to x1.08). In all, flagged homes' values rose 14% at the median: 10% for terraced houses outside London, 21%
+for flats outside London.
+
+Not caught: shares of about 75% and other sales within the model's usual error, and short leases (Price Paid records
+only leasehold or freehold, not the lease length).
 
 ## Price ranges
 
@@ -197,5 +233,6 @@ percentiles around every new estimate. The test sales check how often the price 
 
 - Raise the LightGBM round cap and tune; it had not converged.
 - Latitude/longitude from the ONS Postcode Directory and spatial smoothing (neighbouring sectors) instead of sector categories.
-- Detect non-market sales (right-to-buy, family transfers, shared-ownership shares) and flag them instead of letting them add noise. A part-share sale as the last sale drags the value down through the previous-sale features, and tops House Map's gap lists.
+- Leave odd sales (see "Odd last sales") out of training as well, both as prices to learn and as previous sales; House Map only flags the last sale of each home.
+- For House Map's values, refit on every sale up to the latest month: the saved model stops at the test cutoff (01/01/2025).
 - Use EPC improvement history (new certificate after extension) to model renovation uplift.

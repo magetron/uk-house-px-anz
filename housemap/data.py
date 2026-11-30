@@ -21,12 +21,14 @@ SORTS = {  # key: (SQL, label shown in the app)
     "recent": ("last_date DESC NULLS LAST", "Sold most recently"),
 }
 TYPES = {"F", "T", "S", "D"}
-PLAUSIBLE = (-50, 100)              # gap % kept in gap-sorted lists unless "extreme gaps" is ticked
+PLAUSIBLE = (-50, 100)              # gap % kept in gap-sorted lists unless "odd sales" is ticked
 BEDS = {"studio", "1", "2", "3", "4+"}
 WANTED = ["id", "lat", "lon", "exact", "postcode", "district", "ptype", "beds", "area_m2", "build_year", "energy",
           "floor", "duration", "saon", "paon", "street", "town", "last_price", "last_date", "last_price_now",
-          "last_new_build", "n_sales", "value", "value_lo", "value_hi", "rent_month", "gap_pct", "yield_pct"]
+          "last_new_build", "n_sales", "value", "value_lo", "value_hi", "rent_month", "gap_pct", "yield_pct", "odd_sale",
+          "prev_price_now", "prev_date"]
 LIST_COLS = ""                                     # the wanted columns the current data has (set on connecting)
+ODD = "FALSE"                                      # SQL: the last sale looks below market (when the data says)
 _lock = threading.Lock()
 _con = None
 
@@ -45,9 +47,10 @@ def connection() -> duckdb.DuckDBPyConnection:
             _con = duckdb.connect(str(DB), read_only=True)
             _con.execute("SET threads = 4")
             have = {r[0] for r in _con.execute("DESCRIBE homes").fetchall()}
-            global LIST_COLS
-            LIST_COLS = ", ".join("strftime(last_date, '%Y-%m-%d') AS last_date" if c == "last_date" else c
+            global LIST_COLS, ODD
+            LIST_COLS = ", ".join(f"strftime({c}, '%Y-%m-%d') AS {c}" if c.endswith("_date") else c
                                   for c in WANTED if c in have)
+            ODD = "coalesce(odd_sale, FALSE)" if "odd_sale" in have else "FALSE"
         return _con.cursor()
 
 
@@ -113,18 +116,20 @@ def where(args, use_bbox: bool = True) -> tuple[str, list]:
         conds.append("gap_pct < 0")
     if args.get("sold") == "1" or gap in ("above", "below"):
         conds.append("last_price IS NOT NULL")
+    if (gap or _num(args, "mingap") is not None) and args.get("odd") != "1":
+        conds.append(f"NOT {ODD}")                 # an odd last sale says little about the home's value
     return " AND ".join(conds), params
 
 
 def homes(args, limit: int) -> list[dict]:
+    cur = connection()                             # first: connecting sets LIST_COLS and ODD
     w, params = where(args, use_bbox=not args.get("place"))     # a chosen place: the whole place, wherever the map is
     sort = args.get("sort", "gap_desc")
     if sort.startswith("gap"):                     # a list sorted by the gap only makes sense for homes that sold
         w += " AND gap_pct IS NOT NULL"
-        if args.get("extreme") != "1":             # beyond these, mostly lease or part-share sales, or big works since
-            w += f" AND gap_pct BETWEEN {PLAUSIBLE[0]} AND {PLAUSIBLE[1]}"
+        if args.get("odd") != "1":                 # leave out last sales that look below market, and extreme gaps
+            w += f" AND NOT {ODD} AND gap_pct BETWEEN {PLAUSIBLE[0]} AND {PLAUSIBLE[1]}"
     order = SORTS.get(sort, SORTS["gap_desc"])[0]
-    cur = connection()
     rows = cur.execute(f"SELECT {LIST_COLS} FROM homes WHERE {w} ORDER BY {order} LIMIT {int(limit)}", params)
     cols = [d[0] for d in rows.description]
     return [dict(zip(cols, r)) for r in rows.fetchall()]
@@ -132,11 +137,14 @@ def homes(args, limit: int) -> list[dict]:
 
 def markers(args, limit: int) -> dict:
     """Points for the map at street level, as parallel arrays (smaller than one object per home)."""
-    w, params = where(args)
     cur = connection()
+    w, params = where(args)
     n = cur.execute(f"SELECT count(*) FROM homes WHERE {w}", params).fetchone()[0]
     order = SORTS.get(args.get("sort", ""), SORTS["gap_desc"])[0]
-    rows = cur.execute(f"""SELECT id, round(lat, 6), round(lon, 6), round(gap_pct, 1), value, ptype
+    if ODD != "FALSE":                             # odd last sales after the rest when there are more than fit
+        order = f"{ODD}, {order}"
+    rows = cur.execute(f"""SELECT id, round(lat, 6), round(lon, 6), CASE WHEN {ODD} THEN NULL ELSE round(gap_pct, 1) END,
+                                  value, ptype
                            FROM homes WHERE {w} ORDER BY {order} LIMIT {int(limit)}""", params).fetchall()
     keys = ["id", "lat", "lon", "gap", "value", "ptype"]
     return {"count": n, **{k: [r[i] for r in rows] for i, k in enumerate(keys)}}
@@ -144,12 +152,14 @@ def markers(args, limit: int) -> dict:
 
 def areas(args, level: str) -> list[dict]:
     """Filtered homes in view, summarised by postcode district or sector."""
+    cur = connection()
     w, params = where(args)
     key = ("district" if level == "district"
            else "district || ' ' || left(split_part(postcode, ' ', 2), 1)")
-    rows = connection().execute(f"""
+    rows = cur.execute(f"""
         SELECT {key} AS area, count(*) AS homes, median(lat) AS lat, median(lon) AS lon,
-               median(value) AS value, median(gap_pct) AS gap, count(gap_pct) AS sold, median(yield_pct) AS yld
+               median(value) AS value, median(gap_pct) FILTER (WHERE NOT {ODD}) AS gap,
+               count(gap_pct) FILTER (WHERE NOT {ODD}) AS sold, median(yield_pct) AS yld
         FROM homes WHERE {w} GROUP BY 1 HAVING count(*) >= 3""", params)
     cols = [d[0] for d in rows.description]
     return [dict(zip(cols, r)) for r in rows.fetchall()]

@@ -28,8 +28,9 @@
   const beds = b => b === 'studio' ? 'Studio' : b ? b + ' bed' : '';
   const facts = h => [TYPES[h.ptype], beds(h.beds), h.area_m2 ? Math.round(h.area_m2) + ' m²' : '',
                       h.build_year ? 'built ' + Math.round(h.build_year) : '', h.energy ? 'EPC ' + h.energy : ''].filter(Boolean).join(' · ');
-  const gapTag = g => g == null ? '<span class="gap" style="--dot:transparent">not sold</span>'
-                                : `<span class="gap" style="--dot:${gapColour(g)}">${pct(g)}</span>`;
+  const gapTag = (h, full) => h.gap_pct == null ? '<span class="gap" style="--dot:transparent">not sold</span>'
+    : h.odd_sale ? `<span class="gap" style="--dot:transparent">${full ? pct(h.gap_pct) + ' · ' : ''}odd sale</span>`
+    : `<span class="gap" style="--dot:${gapColour(h.gap_pct)}">${pct(h.gap_pct)}</span>`;
 
   // ---------------------------------------------------------------- map
   const start = recall('view') || {lat: 51.51, lon: -0.12, zoom: 11};
@@ -62,8 +63,8 @@
       later(refresh, id.startsWith('v') ? 500 : 0);
     });
   }
-  $('extreme').checked = !!recall('extreme');
-  $('extreme').onchange = () => { remember('extreme', $('extreme').checked); refresh(); };
+  $('odd').checked = !!recall('odd');
+  $('odd').onchange = () => { remember('odd', $('odd').checked); refresh(); };
   const money = s => {
     s = s.replace(/[£,\s]/g, '').toLowerCase();
     const m = s.endsWith('k') ? 1e3 : s.endsWith('m') ? 1e6 : 1;
@@ -81,7 +82,7 @@
     if (vmax != null) p.set('vmax', vmax);
     if ($('gap').value) p.set('gap', $('gap').value);
     if ($('since').value) p.set('since', $('since').value);
-    if ($('extreme').checked) p.set('extreme', '1');
+    if ($('odd').checked) p.set('odd', '1');
     if (place) p.set('place', place.kind + ':' + place.code);
     return p;
   }
@@ -91,7 +92,7 @@
   // ---------------------------------------------------------------- drawing
   let seq = 0, tab = 'view', viewHomes = [], picks = {title: '', homes: []}, keepList = false;
   async function refresh() {
-    const mine = ++seq, p = params(), sameList = keepList;
+    const mine = ++seq, p = params(), sameList = keepList, summary = $('summary').textContent;
     keepList = false;
     remember('view', {lat: map.getCenter().lat, lon: map.getCenter().lng, zoom: map.getZoom()});
     $('summary').textContent = 'Loading…';
@@ -100,7 +101,7 @@
                                         sameList ? {homes: viewHomes} : fetch('/api/list?' + p).then(r => r.json())]);
       if (mine !== seq) return;
       draw(m);
-      if (sameList) return;
+      if (sameList) { $('summary').textContent = summary; return; }
       viewHomes = l.homes;
       const total = m.level === 'homes' ? m.count : m.areas.reduce((s, a) => s + a.homes, 0);
       const label = $('sort').selectedOptions[0].textContent.toLowerCase();
@@ -140,7 +141,7 @@
   function list(homes, notes) {
     const ol = $('list');
     ol.innerHTML = homes.map((h, i) => `<li data-i="${i}">
-      <div class="top"><span class="addr">${esc(address(h))}</span>${gapTag(h.gap_pct)}</div>
+      <div class="top"><span class="addr">${esc(address(h))}</span>${gapTag(h)}</div>
       <div class="meta">${esc(facts(h))}</div>
       <div class="money">Value ${short(h.value)}` + (h.last_price ? ` · sold ${gbp(h.last_price)} in ${h.last_date.slice(0, 4)} → ${short(h.last_price_now)} today` : '') + `</div>
       <div class="money">Rent ${gbp(h.rent_month)}/mo · yield ${h.yield_pct ? h.yield_pct.toFixed(1) + '%' : '–'}</div>` +
@@ -173,13 +174,18 @@
     const h = await fetch('/api/home/' + encodeURIComponent(id)).then(r => r.json());
     const warn = [];
     if (!h.exact) warn.push('Placed at the centre of its postcode (no exact OS point).');
-    if (h.last_date && +h.last_date.slice(0, 4) < 2005) warn.push('Last sale was long ago: the gap may reflect work done since.');
+    if (h.odd_sale) {
+      warn.push('Last sale looks below market: perhaps a part share (shared ownership), a discounted sale such as Right to Buy, '
+                + 'a sale between relatives, or a home bought in poor condition. The value leaves out this home\'s own sales.');
+      if (h.prev_price_now >= 1.4 * h.last_price_now) warn.push(`The sale before, in ${h.prev_date.slice(0, 4)}, was ${short(h.prev_price_now)} in today's money.`);
+    }
+    else if (h.last_date && +h.last_date.slice(0, 4) < 2005) warn.push('Last sale was long ago: the gap may reflect work done since.');
     else if (h.gap_pct > 40) warn.push('Sold far below the model\'s value: check for a part share (shared ownership), a short lease, '
                                         + 'a sale between relatives, or work done since.');
     if (h.last_new_build === 1 && h.gap_pct < -10) warn.push('Bought new: new-build prices often include a premium that resales don\'t get.');
     const sale = h.last_price ? `<tr><td>Last sale</td><td class="num">${gbp(h.last_price)} · ${dmy(h.last_date)}${h.last_new_build === 1 ? ' · new build' : ''}</td></tr>
       <tr><td>Last sale in today's money</td><td class="num">${gbp(h.last_price_now)}</td></tr>
-      <tr><td>Gap (value vs that)</td><td class="num">${gapTag(h.gap_pct)}</td></tr>` : '<tr><td>Last sale</td><td class="num">no standard sale since 1995</td></tr>';
+      <tr><td>Gap (value vs that)</td><td class="num">${gapTag(h, true)}</td></tr>` : '<tr><td>Last sale</td><td class="num">no standard sale since 1995</td></tr>';
     L.popup({maxWidth: 380}).setLatLng(latlng).setContent(`<div class="pop">
       <h3>${esc(address(h))}${h.saon || h.paon ? ', ' + esc(h.postcode) : ''}</h3>
       <div class="meta">${esc(facts(h))}${h.floor != null && h.ptype === 'F' ? ' · floor ' + h.floor : ''}${h.duration === 'L' ? ' · leasehold' : h.duration === 'F' ? ' · freehold' : ''}</div>
@@ -242,7 +248,7 @@
     picksLayer.clearLayers();
     tabs[1].hidden = !picks.homes.length;
     for (const h of picks.homes) {
-      L.circleMarker([h.lat, h.lon], {radius: 9, fillColor: gapColour(h.gap_pct) || SURFACE, fillOpacity: 0.95,
+      L.circleMarker([h.lat, h.lon], {radius: 9, fillColor: (!h.odd_sale && gapColour(h.gap_pct)) || SURFACE, fillOpacity: 0.95,
                                       color: colour('--text-primary'), weight: 2.5})
         .bindTooltip('Claude: ' + esc(address(h)) + (h.note ? '<br>' + esc(h.note) : ''))
         .on('click', e => openHome(h.id, e.latlng)).addTo(picksLayer);

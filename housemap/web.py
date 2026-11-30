@@ -48,7 +48,7 @@ addEventListener('keydown', e => {
   <label>Sold since <select id="since"><option value="">any year</option><option>2010</option><option>2015</option>
     <option>2020</option><option>2023</option><option>2025</option></select></label>
   <label>Sort <select id="sort">{% for k, v in sorts.items() %}<option value="{{ k }}">{{ v[1] }}</option>{% endfor %}</select></label>
-  <label title="Gaps below -50% or above +100% are mostly lease or part-share sales, or big works since the sale"><input type="checkbox" id="extreme"> extreme gaps</label>
+  <label title="Include homes whose last sale looks below market (perhaps a part share, Right to Buy or family sale), and gaps beyond -50% or +100%"><input type="checkbox" id="odd"> odd sales</label>
   <span id="down" class="down" hidden>Map server not responding</span>
   <button id="toggle" type="button">Hide Claude</button>
 </header>
@@ -57,8 +57,8 @@ addEventListener('keydown', e => {
     <div id="summary"></div><ol id="list"></ol></aside>
   <div id="mapwrap"><div id="map"></div>
     <div id="legend"><div>Model value vs last sale, in today's money</div><div class="bar"></div>
-      <div class="ticks"><span>-30%</span><span>0</span><span>+30%</span></div><div class="nosale"><i></i> not sold since 1995</div></div>
-    <div id="about"><details><summary>Data</summary>Values: our LightGBM model, Sep 2026 prices; last sale moved to Sep 2026 with the
+      <div class="ticks"><span>-30%</span><span>0</span><span>+30%</span></div><div class="nosale"><i></i> no sale to compare: none since 1995, or an odd last sale</div></div>
+    <div id="about"><details><summary>Data</summary>Values: our model (LightGBM blended with a neural network), Sep 2026 prices; last sale moved to Sep 2026 with the
       local UK HPI. Rent: ONS-anchored rent model. Contains HM Land Registry data © Crown copyright and database right 2026,
       licensed under the Open Government Licence v3.0. Contains OS data © Crown copyright and database right 2026.
       EPC data: MHCLG, Open Government Licence. Model estimates, not valuations.</details></div>

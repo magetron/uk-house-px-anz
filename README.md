@@ -35,7 +35,7 @@ python -m venv .venv
 
 Settings via environment variables: `HPX_DATA`, `HPX_WORK` (Parquet output, default `D:/House-Price-Project/work`), `HPX_MEMORY` (DuckDB memory limit, default 40GB), `HPX_TRAIN_START`, `HPX_CUTOFF`, `HPX_MAX_TRAIN`, `HPX_SAMPLE_PCT` (e.g. `2` to smoke-test the model, london and rent stages on 2% of properties), `HPX_THREADS` (CPU threads for DuckDB and LightGBM, default all; e.g. `12` on a 16-thread PC keeps other programs responsive).
 
-Measured on full runs: `match` 9 minutes, `sales` 81 minutes, `rsi` under a minute, `london` about 15 minutes, `rent` about 11 minutes, `model` with the neural network about 60 minutes, `homes` about 2 hours (20.3M homes).
+Measured on full runs: `match` 9 minutes, `sales` 81 minutes, `rsi` under a minute, `london` about 15 minutes, `rent` about 11 minutes, `model` with the neural network about 60 minutes, `homes` about 2 hours (20.3M homes; flagging odd last sales takes about 6 minutes of that).
 
 The repo lives on an exFAT drive, so git needs a `safe.directory` exception for it.
 
@@ -51,7 +51,9 @@ downloads), which places each home at its own point; the `homes` stage converts 
 run. Map tiles come from OpenStreetMap (set `HOUSEMAP_TILES` to use another server).
 
 The map shows postcode districts or sectors when zoomed out and every home at street level, coloured by the gap
-between the model's value and the last sale moved to today with the local index. The list on the left shows the
+between the model's value and the last sale moved to today with the local index. Last sales that look below market
+(perhaps a part share, Right to Buy or family sale) are flagged: those homes are valued without their own sales, drawn hollow, and
+left out of gap lists unless "odd sales" is ticked (DESIGN.md, "Odd last sales"). The list on the left shows the
 homes in view, sorted as chosen. Click a home for its details and links. The app runs Claude Code on the right in
 this folder (`CLAUDE.md` tells it about the data); it can pick homes out onto the map through `work/app/picks.json`.
 Everything runs on this PC (`127.0.0.1`); nothing is published.

@@ -17,7 +17,9 @@ unless asked.
   `street`, `town`, `locality` (Price Paid address of the last sale; empty if never sold), `last_price`, `last_date`
   (last standard market sale: category A, at least £10,000), `last_price_now` (that sale moved to Sep 2026 with the
   local UK HPI), `last_new_build`, `n_sales` (sales of any kind), `value` (model value, Sep 2026), `value_lo`/`value_hi` (80% range), `rent_month` (model rent), `gap_pct` (value vs
-  last_price_now), `yield_pct` (gross).
+  last_price_now), `yield_pct` (gross), `odd_sale` (the last standard sale looks below market: perhaps a part share,
+  Right to Buy or family sale; such homes are valued without their own sales, and the app leaves them out of gap lists and colours),
+  `prev_price_now`/`prev_date` (the sale before the last standard sale, any kind, in Sep 2026 money).
   Councils' names: `D:/House-Price-Project/work/places.parquet` (kind = 'council').
 - To show homes on the map, write `D:/House-Price-Project/work/app/picks.json`:
   `{"title": "2-beds under £450k in Ealing, value well above last sale", "ids": ["U123", ...], "notes": {"U123": "why"}}`
