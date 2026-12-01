@@ -31,9 +31,12 @@ unless asked.
 - Asking prices (optional): `D:/House-Price-Project/work/listings.parquet`, homes for sale in Greater London collected
   outside this repo (`D:/House-Price-Project/rightmove/`) at Patrick's request, shown in the app's "For sale" tab.
   Columns: `id`, `address`, `district`, `lat`, `lon`, `ptype` (F, T, S, D, or H for a house of unstated kind),
-  `subtype`, `beds`, `area_m2` (agent's figure), `tenure`, `price` (asking), `price_qualifier`, `model_value` (from
-  similar homes nearby, not this home), `gap_pct` (model vs asking), `usual_gap` (median for ordinary listings in the
-  district), `rel_gap_pct` (gap minus usual: positive = cheap for its area), `comps_from`, `n_comps`, flags
+  `subtype`, `beds`, `area_m2` (agent's figure), `tenure`, `price` (asking), `price_qualifier`, `model_value`,
+  `model_lo`, `model_hi` (the same model as the homes: `model_from` 'home' when the listing sits on exactly one home
+  with the same type, bedrooms and size, so that home's value; else 'model', the listing valued with its own size,
+  bedrooms and tenure at the nearest similar home, `home_dist` metres away; `home_saon`/`home_paon`/`home_street`/
+  `home_postcode` name that home), `gap_pct` (model vs asking), `usual_gap` (median for ordinary listings in the
+  district), `rel_gap_pct` (gap minus usual: positive = cheap for its area), flags
   `short_lease`, `shared_ownership`, `retirement`, `cash_only`, `auction`, `development`, `ordinary`, and `url`. The app
   leaves out flagged listings and gaps beyond -50% or +100% unless "odd sales" is ticked; its sort box ranks by
   `rel_gap_pct`, `gap_pct` (%, either way) or model minus asking (£), and can keep only listings with a floor area. Rightmove's terms

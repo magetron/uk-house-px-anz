@@ -233,18 +233,23 @@
   function openSale(h, latlng) {
     const ll = h.lat.toFixed(6) + '%2C' + h.lon.toFixed(6);
     const a = (href, text) => `<a href="${href}" target="_blank" rel="noopener">${text}</a>`;
-    const from = {street: 'on its street', '200 m': 'within 200 m', '400 m': 'within 400 m'}[h.comps_from] || '';
+    const home = esc(address({saon: h.home_saon, paon: h.home_paon, street: h.home_street, postcode: h.home_postcode}));
+    const how = h.model_from === 'home' ? `Valued as ${home}: same spot, type, bedrooms and size, so probably this home.`
+      : h.model_from ? `Valued with this listing's size, bedrooms and tenure, and the location and building details of `
+                       + `${home} (nearest similar home, ${Math.round(h.home_dist)} m away).` : '';
     L.popup({maxWidth: 400}).setLatLng(latlng).setContent(`<div class="pop">
       <h3>${esc(h.address)}</h3>
       <div class="meta">${esc(saleFacts(h))}${h.added_or_reduced ? ' · ' + esc(h.added_or_reduced) : ''}</div>
       <table><tr><td>Asking price</td><td class="num"><b>${gbp(h.price)}</b>${h.price_qualifier ? ' · ' + esc(h.price_qualifier) : ''}</td></tr>
-      <tr><td>Model, from ${h.n_comps || 0} similar homes ${from}</td><td class="num">${h.model_value ? gbp(h.model_value) : '–'}</td></tr>
+      <tr><td>Model value, Sep 2026</td><td class="num">${h.model_value ? gbp(h.model_value) : '–'}</td></tr>
+      ${h.model_lo ? `<tr><td>Likely range (80%)</td><td class="num">${short(h.model_lo)} to ${short(h.model_hi)}</td></tr>` : ''}
       <tr><td>Model vs asking</td><td class="num">${pct(h.gap_pct)}</td></tr>
       <tr><td>Usual for listings in ${esc(h.district)}</td><td class="num">${pct(h.usual_gap)}</td></tr>
       <tr><td>Model minus asking</td><td class="num">${h.model_value ? pounds(h.model_value - h.price) : '–'}</td></tr>
       <tr><td>Against the area's usual</td><td class="num">${saleTag(h, h.rel_gap_pct, false)}</td></tr></table>
       ${saleFlags(h).length ? `<div class="warn">${esc('Flagged: ' + saleFlags(h).join(', '))}</div>` : ''}
-      <div class="warn">The model compares similar homes nearby, not this one: lease length, condition and outlook are not in it.</div>
+      ${how ? `<div class="meta">${how}</div>` : ''}
+      <div class="warn">Lease length, condition and outlook are not in the model.</div>
       <div class="links"><span>${a(h.url, 'Listing')}</span>
         <span>Google: ${a(`https://www.google.com/maps/search/?api=1&query=${ll}`, 'map')}, ${a(`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${ll}`, 'Street View')}</span></div>
       </div>`).openOn(map);

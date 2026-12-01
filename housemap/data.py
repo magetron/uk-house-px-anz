@@ -137,8 +137,8 @@ def homes(args, limit: int) -> list[dict]:
 
 
 SALE_COLS = ["id", "lat", "lon", "address", "district", "ptype", "subtype", "beds", "bedrooms", "bathrooms", "area_m2",
-             "tenure", "price", "price_qualifier", "model_value", "gap_pct", "usual_gap", "rel_gap_pct", "comps_from",
-             "n_comps", "shared_ownership", "retirement", "cash_only", "short_lease", "auction", "development", "ordinary",
+             "tenure", "price", "price_qualifier", "model_value", "model_lo", "model_hi", "model_from", "home_dist",
+             "home_saon", "home_paon", "home_street", "home_postcode", "gap_pct", "usual_gap", "rel_gap_pct", "shared_ownership", "retirement", "cash_only", "short_lease", "auction", "development", "ordinary",
              "added_or_reduced", "agent", "url"]
 
 
