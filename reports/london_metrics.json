@@ -1,175 +1,175 @@
 {
   "test_rows": 128521,
   "iterations": {
-    "national": 5767,
-    "national_finetuned": 5918,
-    "london_only": 1310,
-    "london_fine_location": 1162
+    "national": 4280,
+    "national_finetuned": 4416,
+    "london_only": 2002,
+    "london_fine_location": 1036
   },
   "overall": {
     "National model": {
       "n": 128521,
       "MdAPE_pct": 8.05,
-      "PPE10_pct": 58.9,
+      "PPE10_pct": 58.8,
       "PPE20_pct": 84.5,
-      "median_bias_pct": -1.06
+      "median_bias_pct": -1.22
     },
     "National + London fine-tune": {
       "n": 128521,
       "MdAPE_pct": 8.04,
-      "PPE10_pct": 59.0,
-      "PPE20_pct": 84.5,
-      "median_bias_pct": -1.05
+      "PPE10_pct": 58.9,
+      "PPE20_pct": 84.6,
+      "median_bias_pct": -1.22
     },
     "London-only model": {
       "n": 128521,
-      "MdAPE_pct": 8.0,
-      "PPE10_pct": 59.2,
-      "PPE20_pct": 85.6,
-      "median_bias_pct": -0.84
+      "MdAPE_pct": 8.06,
+      "PPE10_pct": 59.0,
+      "PPE20_pct": 85.4,
+      "median_bias_pct": -0.78
     },
     "London-only + postcode & block prices": {
       "n": 128521,
-      "MdAPE_pct": 7.93,
-      "PPE10_pct": 59.6,
-      "PPE20_pct": 85.0,
-      "median_bias_pct": -0.92
+      "MdAPE_pct": 7.96,
+      "PPE10_pct": 59.5,
+      "PPE20_pct": 84.9,
+      "median_bias_pct": -0.98
     }
   },
   "by_type": {
     "National model": {
       "Detached": {
         "n": 6396,
-        "MdAPE_pct": 9.04,
-        "PPE10_pct": 54.1,
-        "PPE20_pct": 82.8,
-        "median_bias_pct": 0.57
+        "MdAPE_pct": 9.11,
+        "PPE10_pct": 53.7,
+        "PPE20_pct": 82.7,
+        "median_bias_pct": 0.46
       },
       "Semi": {
         "n": 20933,
-        "MdAPE_pct": 7.06,
-        "PPE10_pct": 65.2,
+        "MdAPE_pct": 7.09,
+        "PPE10_pct": 64.7,
         "PPE20_pct": 90.1,
-        "median_bias_pct": -0.1
+        "median_bias_pct": -0.18
       },
       "Terrace": {
         "n": 37529,
-        "MdAPE_pct": 7.03,
-        "PPE10_pct": 65.0,
-        "PPE20_pct": 89.8,
-        "median_bias_pct": -0.38
+        "MdAPE_pct": 7.05,
+        "PPE10_pct": 64.9,
+        "PPE20_pct": 89.9,
+        "median_bias_pct": -0.48
       },
       "Flat": {
         "n": 63663,
         "MdAPE_pct": 9.1,
-        "PPE10_pct": 53.7,
-        "PPE20_pct": 79.6,
-        "median_bias_pct": -2.09
+        "PPE10_pct": 53.8,
+        "PPE20_pct": 79.8,
+        "median_bias_pct": -2.3
       }
     },
     "National + London fine-tune": {
       "Detached": {
         "n": 6396,
-        "MdAPE_pct": 9.03,
-        "PPE10_pct": 54.2,
-        "PPE20_pct": 83.1,
-        "median_bias_pct": 0.55
+        "MdAPE_pct": 9.07,
+        "PPE10_pct": 54.1,
+        "PPE20_pct": 83.0,
+        "median_bias_pct": 0.41
       },
       "Semi": {
         "n": 20933,
-        "MdAPE_pct": 7.04,
-        "PPE10_pct": 65.3,
+        "MdAPE_pct": 7.07,
+        "PPE10_pct": 64.8,
         "PPE20_pct": 90.2,
-        "median_bias_pct": -0.09
+        "median_bias_pct": -0.19
       },
       "Terrace": {
         "n": 37529,
-        "MdAPE_pct": 7.02,
-        "PPE10_pct": 65.2,
-        "PPE20_pct": 89.9,
-        "median_bias_pct": -0.37
+        "MdAPE_pct": 7.03,
+        "PPE10_pct": 65.1,
+        "PPE20_pct": 90.0,
+        "median_bias_pct": -0.48
       },
       "Flat": {
         "n": 63663,
         "MdAPE_pct": 9.09,
         "PPE10_pct": 53.8,
-        "PPE20_pct": 79.6,
-        "median_bias_pct": -2.07
+        "PPE20_pct": 79.8,
+        "median_bias_pct": -2.29
       }
     },
     "London-only model": {
       "Detached": {
         "n": 6396,
-        "MdAPE_pct": 9.15,
-        "PPE10_pct": 53.6,
+        "MdAPE_pct": 9.16,
+        "PPE10_pct": 53.7,
         "PPE20_pct": 83.1,
-        "median_bias_pct": 0.21
+        "median_bias_pct": -0.07
       },
       "Semi": {
         "n": 20933,
-        "MdAPE_pct": 7.09,
-        "PPE10_pct": 64.4,
+        "MdAPE_pct": 7.19,
+        "PPE10_pct": 64.3,
         "PPE20_pct": 89.6,
-        "median_bias_pct": 0.2
+        "median_bias_pct": 0.04
       },
       "Terrace": {
         "n": 37529,
-        "MdAPE_pct": 7.07,
-        "PPE10_pct": 64.6,
-        "PPE20_pct": 89.5,
-        "median_bias_pct": -0.17
+        "MdAPE_pct": 7.14,
+        "PPE10_pct": 64.4,
+        "PPE20_pct": 89.3,
+        "median_bias_pct": -0.21
       },
       "Flat": {
         "n": 63663,
-        "MdAPE_pct": 8.9,
-        "PPE10_pct": 54.8,
-        "PPE20_pct": 82.2,
-        "median_bias_pct": -1.85
+        "MdAPE_pct": 8.96,
+        "PPE10_pct": 54.5,
+        "PPE20_pct": 81.9,
+        "median_bias_pct": -1.62
       }
     },
     "London-only + postcode & block prices": {
       "Detached": {
         "n": 6396,
-        "MdAPE_pct": 9.12,
-        "PPE10_pct": 54.0,
-        "PPE20_pct": 83.7,
-        "median_bias_pct": 0.32
+        "MdAPE_pct": 8.98,
+        "PPE10_pct": 54.6,
+        "PPE20_pct": 83.5,
+        "median_bias_pct": 0.21
       },
       "Semi": {
         "n": 20933,
-        "MdAPE_pct": 7.03,
-        "PPE10_pct": 65.7,
-        "PPE20_pct": 90.5,
-        "median_bias_pct": 0.08
+        "MdAPE_pct": 6.98,
+        "PPE10_pct": 65.5,
+        "PPE20_pct": 90.4,
+        "median_bias_pct": 0.02
       },
       "Terrace": {
         "n": 37529,
-        "MdAPE_pct": 6.87,
-        "PPE10_pct": 66.0,
-        "PPE20_pct": 90.4,
-        "median_bias_pct": -0.08
+        "MdAPE_pct": 6.93,
+        "PPE10_pct": 65.9,
+        "PPE20_pct": 90.3,
+        "median_bias_pct": -0.1
       },
       "Flat": {
         "n": 63663,
-        "MdAPE_pct": 8.96,
-        "PPE10_pct": 54.3,
-        "PPE20_pct": 80.1,
-        "median_bias_pct": -2.04
+        "MdAPE_pct": 9.0,
+        "PPE10_pct": 54.2,
+        "PPE20_pct": 80.0,
+        "median_bias_pct": -2.17
       }
     }
   },
   "fine_location_top_features": {
-    "log_area": 775940.0,
-    "te_building": 338214.0,
-    "log_prev_adj": 172251.0,
-    "total_floor_area": 105846.0,
-    "te_postcode": 60099.0,
-    "duration": 25937.0,
-    "te_sector_ptype": 22162.0,
-    "la_code": 14983.0,
-    "ptype": 14287.0,
-    "years_since_prev": 10282.0,
-    "build_year_est": 10047.0,
-    "number_habitable_rooms": 7982.0
+    "log_area": 777650.0,
+    "te_building": 347813.0,
+    "log_prev_adj": 169092.0,
+    "total_floor_area": 107021.0,
+    "te_postcode": 64325.0,
+    "duration": 23038.0,
+    "te_sector_ptype": 22668.0,
+    "ptype": 15314.0,
+    "la_code": 14503.0,
+    "years_since_prev": 9985.0,
+    "build_year_est": 9844.0,
+    "number_habitable_rooms": 7996.0
   }
 }

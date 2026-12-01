@@ -8,12 +8,12 @@ Scored on the actual sale price. MdAPE = median absolute percentage error; "with
 
 | Model | Sales | MdAPE | Within 10% | Within 20% | Median bias |
 |---|---:|---:|---:|---:|---:|
-| prev_sale_index | 931,073 | 10.02% | 49.9% | 75.2% | 0.5% |
-| comparables | 1,257,917 | 13.07% | 39.9% | 67.9% | 1.46% |
-| hedonic_ridge | 1,257,917 | 11.55% | 44.3% | 73.5% | -0.57% |
-| gbm | 1,257,917 | 7.77% | 60.4% | 86.1% | -0.54% |
-| mlp | 1,257,917 | 8.11% | 58.6% | 85.1% | -0.75% |
-| blend | 1,257,917 | 7.68% | 60.8% | 86.3% | -0.6% |
+| prev_sale_index | 931,072 | 10.02% | 49.9% | 75.2% | 0.5% |
+| comparables | 1,257,917 | 13.07% | 39.9% | 67.9% | 1.45% |
+| hedonic_ridge | 1,257,917 | 11.53% | 44.3% | 73.5% | -0.56% |
+| gbm | 1,257,917 | 7.77% | 60.4% | 86.0% | -0.52% |
+| mlp | 1,257,917 | 8.09% | 58.7% | 84.9% | -0.35% |
+| blend | 1,257,917 | 7.66% | 60.9% | 86.3% | -0.48% |
 
 `prev_sale_index` only covers properties that sold before, so compare it on the subset below.
 
@@ -21,28 +21,28 @@ Scored on the actual sale price. MdAPE = median absolute percentage error; "with
 
 | Model | Sales | MdAPE | Within 10% | Within 20% | Median bias |
 |---|---:|---:|---:|---:|---:|
-| prev_sale_index | 931,073 | 10.02% | 49.9% | 75.2% | 0.5% |
+| prev_sale_index | 931,072 | 10.02% | 49.9% | 75.2% | 0.5% |
 | comparables | 932,078 | 12.94% | 40.1% | 68.7% | 0.57% |
-| hedonic_ridge | 932,078 | 11.39% | 44.8% | 74.5% | -1.61% |
-| gbm | 932,078 | 7.27% | 63.3% | 88.4% | -0.43% |
-| mlp | 932,078 | 7.58% | 61.6% | 87.6% | -0.67% |
-| blend | 932,078 | 7.19% | 63.7% | 88.7% | -0.49% |
+| hedonic_ridge | 932,078 | 11.37% | 44.8% | 74.6% | -1.64% |
+| gbm | 932,078 | 7.29% | 63.3% | 88.4% | -0.42% |
+| mlp | 932,078 | 7.53% | 61.8% | 87.6% | -0.43% |
+| blend | 932,078 | 7.17% | 63.9% | 88.7% | -0.44% |
 
 ## Final model (blend) by property type and area
 
 | Model | Sales | MdAPE | Within 10% | Within 20% | Median bias |
 |---|---:|---:|---:|---:|---:|
-| blend, D | 324,621 | 7.75% | 60.5% | 86.4% | 0.31% |
-| blend, S | 385,043 | 7.24% | 63.5% | 88.7% | -0.47% |
-| blend, T | 350,463 | 7.43% | 62.1% | 87.0% | -0.71% |
-| blend, F | 197,790 | 9.11% | 53.8% | 80.4% | -2.36% |
-| blend, London | 128,521 | 7.94% | 59.5% | 84.8% | -1.24% |
-| blend, rest of England and Wales | 1,129,396 | 7.66% | 60.9% | 86.5% | -0.53% |
+| blend, D | 324,621 | 7.72% | 60.6% | 86.4% | 0.41% |
+| blend, S | 385,043 | 7.2% | 63.8% | 88.7% | -0.23% |
+| blend, T | 350,463 | 7.39% | 62.3% | 87.0% | -0.52% |
+| blend, F | 197,790 | 9.21% | 53.4% | 80.4% | -2.68% |
+| blend, London | 128,521 | 7.95% | 59.5% | 84.9% | -1.16% |
+| blend, rest of England and Wales | 1,129,396 | 7.63% | 61.1% | 86.5% | -0.41% |
 
 ## Price ranges (final model)
 
 Each estimate gets an 80% range from the spread of errors in the validation months, by property type x sold
-before x London (split conformal; `value_ranges.json`). On the test sales 78.3% of prices fell
-inside their range; the median range is 34.9% wide (top over bottom). By type: D 78.1% inside, 34.9% wide; S 78.5% inside, 31.8% wide; T 79.2% inside, 34.6% wide; F 76.6% inside, 40.4% wide.
+before x London (split conformal; `value_ranges.json`). On the test sales 78.4% of prices fell
+inside their range; the median range is 35.1% wide (top over bottom). By type: D 78.2% inside, 35.1% wide; S 78.6% inside, 31.6% wide; T 79.4% inside, 34.6% wide; F 76.8% inside, 40.6% wide.
 
 Feature importance: `gbm_importance.png`. Repeat-sales index vs UK HPI: `rsi_vs_hpi.png`, `rsi_summary.json`.

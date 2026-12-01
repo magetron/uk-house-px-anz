@@ -1,4 +1,4 @@
 {
-  "mlp_weight": 0.2,
-  "gbm_weight": 0.8
+  "mlp_weight": 0.30000000000000004,
+  "gbm_weight": 0.7
 }

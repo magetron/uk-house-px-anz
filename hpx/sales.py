@@ -14,6 +14,52 @@ CERT_COLS = [
     "local_authority", "region", "country",
 ]
 ENGLAND, WALES, ENGLAND_AND_WALES = "E92000001", "W92000004", "K04000001"
+SMOOTH = 3   # months: a council's index relative to its region is averaged over this many latest months
+
+
+def index_tables(con, hpi: str, ref, src: str) -> None:
+    """TEMP TABLE avail (area_code, ptype): index series complete from Jan 1995 to the reference month.
+    TEMP TABLE ref_lvl (area_code, ptype, idx_latest, idx_ref): the level each sale is moved to.
+
+    A council's newest months rest on few registered sales and swing: from Jun to Sep 2026 the Kensington and Chelsea
+    flat index fell 13.8% while London's fell 2.5%. So a council's reference level is its region's latest level times
+    the council-to-region ratio averaged (geometric mean) over the last SMOOTH months. Regions, countries, and councils
+    without a complete parent series keep their latest published level. `src` is a table of sales with la_code,
+    region_code and country_code, which gives each council its region and country."""
+    con.execute(f"""
+    CREATE OR REPLACE TEMP TABLE avail AS
+    SELECT area_code, ptype FROM '{hpi}'
+    WHERE month BETWEEN DATE '1995-01-01' AND DATE '{ref}'
+    GROUP BY ALL HAVING count(idx) = (SELECT count(DISTINCT month) FROM '{hpi}'
+                                       WHERE month BETWEEN DATE '1995-01-01' AND DATE '{ref}')
+    """)
+    con.execute(f"""
+    CREATE OR REPLACE TEMP TABLE ref_lvl AS
+    WITH last AS (
+      SELECT area_code, ptype, month, idx FROM '{hpi}'
+      WHERE month > DATE '{ref}' - INTERVAL {SMOOTH} MONTH AND month <= DATE '{ref}' AND idx > 0
+    ), latest AS (
+      SELECT area_code, ptype, idx AS idx_latest FROM last WHERE month = DATE '{ref}'
+    ), up AS (               -- a council's parent: its region, else its country, where that series is complete
+      SELECT p.la_code AS area_code, a.ptype, coalesce(r.area_code, c.area_code) AS parent
+      FROM (SELECT la_code, mode(region_code) AS region_code, mode(country_code) AS country_code
+            FROM {src} WHERE la_code IS NOT NULL GROUP BY la_code) p
+      JOIN avail a ON a.area_code = p.la_code
+      LEFT JOIN avail r ON r.area_code = p.region_code AND r.ptype = a.ptype
+      LEFT JOIN avail c ON c.area_code = p.country_code AND c.ptype = a.ptype
+    ), rel AS (
+      SELECT u.area_code, u.ptype, u.parent, exp(avg(ln(x.idx / y.idx))) AS ratio
+      FROM up u
+      JOIN last x ON x.area_code = u.area_code AND x.ptype = u.ptype
+      JOIN last y ON y.area_code = u.parent AND y.ptype = u.ptype AND y.month = x.month
+      WHERE u.parent IS NOT NULL AND u.parent <> u.area_code
+      GROUP BY ALL HAVING count(*) = {SMOOTH}
+    )
+    SELECT l.area_code, l.ptype, l.idx_latest, coalesce(pl.idx_latest * rel.ratio, l.idx_latest) AS idx_ref
+    FROM latest l
+    LEFT JOIN rel USING (area_code, ptype)
+    LEFT JOIN latest pl ON pl.area_code = rel.parent AND pl.ptype = rel.ptype
+    """)
 
 
 def run() -> None:
@@ -73,13 +119,7 @@ def run() -> None:
 
     with db.step("local UK HPI (LA x property type, fallback region, country) and CPIH"):
         ref = db.one(con, f"SELECT max(month) FROM '{hpi}'")[0]
-        con.execute(f"""
-        CREATE TEMP TABLE avail AS            -- area/type series complete from Jan 1995 to the reference month
-        SELECT area_code, ptype FROM '{hpi}'
-        WHERE month BETWEEN DATE '1995-01-01' AND DATE '{ref}'
-        GROUP BY ALL HAVING count(idx) = (SELECT count(DISTINCT month) FROM '{hpi}'
-                                           WHERE month BETWEEN DATE '1995-01-01' AND DATE '{ref}')
-        """)
+        index_tables(con, hpi, ref, "s3")
         cpih_min, cpih_max = db.one(con, f"SELECT min(month), max(month) FROM '{cpih}'")
         con.execute(f"""
         CREATE TEMP TABLE s4 AS
@@ -100,12 +140,12 @@ def run() -> None:
           LEFT JOIN avail a2 ON a2.area_code = k.region_code AND a2.ptype = k.ptype_idx
           LEFT JOIN avail a3 ON a3.area_code = k.country_code AND a3.ptype = k.ptype_idx
         )
-        SELECT a.*, h.idx AS idx_sale, r.idx AS idx_ref,
-               round(a.price * r.idx / h.idx) AS price_adj,
+        SELECT a.*, h.idx AS idx_sale, r.idx_ref,
+               round(a.price * r.idx_ref / h.idx) AS price_adj,
                round(a.price * c_ref.cpih / c.cpih) AS price_real
         FROM a
         LEFT JOIN '{hpi}' h ON h.area_code = a.hpi_area AND h.ptype = a.ptype_idx AND h.month = a.hpi_month
-        LEFT JOIN '{hpi}' r ON r.area_code = a.hpi_area AND r.ptype = a.ptype_idx AND r.month = DATE '{ref}'
+        LEFT JOIN ref_lvl r ON r.area_code = a.hpi_area AND r.ptype = a.ptype_idx
         LEFT JOIN '{cpih}' c ON c.month = a.cpih_month
         CROSS JOIN (SELECT cpih FROM '{cpih}' WHERE month = DATE '{cpih_max}') c_ref
         """)

@@ -13,9 +13,9 @@ step with value (same yield); below 1, dearer homes get lower yields.
 
 | Model | Half A error | Area slope | Home slope | Extra area slope above typical | Extra home slope above typical | Bedrooms vs 2 bed |
 |---|---:|---:|---:|---:|---:|---|
-| + value, one slope | 4.32% | 0.475 | 0.475 | +0 | +0 | 1: 0.93x, 2: 1.00x, 3: 1.11x, 4+: 1.32x |
-| + area and home value apart | 4.32% | 0.425 | 0.475 | +0 | +0 | 1: 0.93x, 2: 1.00x, 3: 1.11x, 4+: 1.32x |
-| + own slopes above typical value | 4.32% | 0.425 | 0.475 | +0 | +0 | 1: 0.93x, 2: 1.00x, 3: 1.11x, 4+: 1.32x |
+| + value, one slope | 4.39% | 0.5 | 0.5 | +0 | +0 | 1: 0.95x, 2: 1.00x, 3: 1.11x, 4+: 1.32x |
+| + area and home value apart | 4.36% | 0.425 | 0.525 | +0 | +0 | 1: 0.95x, 2: 1.00x, 3: 1.11x, 4+: 1.32x |
+| + own slopes above typical value | 4.36% | 0.45 | 0.525 | -0.05 | +0 | 1: 0.95x, 2: 1.00x, 3: 1.11x, 4+: 1.32x |
 
 Final model (chosen on half A; a step is kept only if it lowers the error by 0.05 points): **value, one slope**.
 
@@ -29,45 +29,45 @@ Groups per test: 632 / 665 / 665 / 612 / 299.
 |---|---:|---:|---:|---:|---:|
 | Council average, same for every home | 21.42% (27.8%) | 27.74% (27.2%) | 23.04% (24.4%) | 22.89% (24.0%) | 20.27% (29.4%) |
 | Council x property type average | 13.31% (44.3%) | 11.8% (40.0%) | 13.62% (39.5%) | 11.24% (42.3%) | 13.06% (35.8%) |
-| First version: slope 1.0, fitted to averages only | 3.03% (96.8%) | 3.8% (88.7%) | 9.41% (54.5%) | 5.52% (77.9%) | 6.5% (67.2%) |
-| + value, one slope | 2.16% (99.4%) | 2.77% (95.6%) | 3.01% (94.3%) | 4.4% (84.8%) | 4.93% (76.3%) |
-| + area and home value apart | 2.19% (99.4%) | 2.72% (95.6%) | 2.94% (94.6%) | 4.45% (85.1%) | 5.21% (76.3%) |
-| + own slopes above typical value | 2.19% (99.4%) | 2.72% (95.6%) | 2.94% (94.6%) | 4.45% (85.1%) | 5.21% (76.3%) |
+| First version: slope 1.0, fitted to averages only | 2.95% (96.7%) | 3.73% (88.9%) | 9.09% (54.7%) | 5.66% (77.5%) | 6.49% (67.6%) |
+| + value, one slope | 2.11% (99.2%) | 2.78% (95.2%) | 3.12% (92.8%) | 4.23% (86.8%) | 4.68% (76.9%) |
+| + area and home value apart | 2.13% (98.9%) | 2.76% (94.7%) | 3.05% (92.6%) | 4.32% (86.6%) | 4.79% (77.3%) |
+| + own slopes above typical value | 2.14% (98.9%) | 2.75% (94.7%) | 3.05% (92.5%) | 4.29% (86.6%) | 4.91% (77.3%) |
 
 Final model by bedrooms (ONS averages, held-out councils):
 
 | Bedrooms | Groups | Median error | Within 10% |
 |---|---:|---:|---:|
-| 1 | 158 | +0.6% | 100% |
-| 2 | 158 | +1.9% | 100% |
-| 3 | 158 | +1.0% | 99% |
-| 4+ | 158 | +0.5% | 98% |
+| 1 | 158 | +1.4% | 100% |
+| 2 | 158 | +1.4% | 100% |
+| 3 | 158 | +0.9% | 99% |
+| 4+ | 158 | +1.1% | 97% |
 
 ## London: gross yield by value
 
 | Value | Rented homes | Median rent / month | Median gross yield |
 |---|---:|---:|---:|
-| under £300k | 205,671 | £1,539 | 7.8% |
-| £300k-500k | 306,553 | £2,024 | 6.3% |
-| £500k-750k | 143,688 | £2,595 | 5.3% |
-| £750k-1m | 40,112 | £3,229 | 4.6% |
-| £1m-2m | 31,355 | £4,078 | 3.9% |
-| £2m+ | 7,165 | £5,999 | 2.6% |
+| under £300k | 211,232 | £1,536 | 7.9% |
+| £300k-500k | 303,257 | £2,033 | 6.4% |
+| £500k-750k | 142,395 | £2,609 | 5.3% |
+| £750k-1m | 39,370 | £3,264 | 4.6% |
+| £1m-2m | 30,968 | £4,138 | 3.9% |
+| £2m+ | 7,322 | £6,166 | 2.7% |
 
 ## Ten random rented homes
 
 | Where | Home | Value | Rent / month | Gross yield |
 |---|---|---:|---:|---:|
-| SS0 | Terrace, 3 bed, 87 m² | £332k | £1,422 | 5.1% |
-| KT6 | Flat, 2 bed, 35 m² | £261k | £1,466 | 6.7% |
-| S2 | Terrace, 3 bed, 78 m² | £118k | £770 | 7.8% |
-| UB4 | Terrace, 3 bed, 104 m² | £419k | £1,764 | 5.1% |
-| DN32 | Terrace, 3 bed, 84 m² | £69k | £607 | 10.6% |
-| B20 | Flat, 2 bed, 66 m² | £101k | £863 | 10.3% |
-| OX2 | Flat, 2 bed, 77 m² | £471k | £2,061 | 5.3% |
-| BA1 | Flat, 4+ bed, 85 m² | £306k | £2,032 | 8.0% |
-| KT1 | Flat, 1 bed, 33 m² | £250k | £1,473 | 7.1% |
-| SW11 | Flat, 1 bed, 44 m² | £474k | £2,233 | 5.7% |
+| NW3 | Flat, studio, 26 m² | £283k | £1,680 | 7.1% |
+| MK10 | Flat, 1 bed, 42 m² | £152k | £1,064 | 8.4% |
+| PO19 | Detached, 2 bed, 74 m² | £412k | £1,258 | 3.7% |
+| SW15 | Flat, 2 bed, 74 m² | £437k | £2,313 | 6.3% |
+| WV13 | Terrace, 2 bed, 49 m² | £139k | £801 | 6.9% |
+| PO12 | Terrace, 2 bed, 66 m² | £200k | £1,047 | 6.3% |
+| CH62 | Semi, 3 bed, 79 m² | £245k | £1,054 | 5.2% |
+| EX34 | Terrace, 4+ bed, 180 m² | £353k | £1,393 | 4.7% |
+| NG4 | Semi, 3 bed, 86 m² | £212k | £987 | 5.6% |
+| B67 | Terrace, 2 bed, 78 m² | £208k | £946 | 5.5% |
 
 Sources: ONS Price Index of Private Rents (monthly, Sep 2026) and its median and quartiles dataset; VOA/ONS
 private rental market summary statistics (Oct 2022 to Sep 2023); ONS private rental market in London
