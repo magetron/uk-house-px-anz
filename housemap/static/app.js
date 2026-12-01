@@ -93,7 +93,7 @@
 
   // ---------------------------------------------------------------- drawing
   let seq = 0, tab = 'view', viewHomes = [], saleHomes = [], picks = {title: '', homes: []}, keepList = false;
-  const LEGEND = {view: 'Model value vs last sale, in today\'s money', sale: 'Model value vs asking price, against the area\'s usual',
+  const LEGEND = {view: 'Model value vs last sale, at today\'s local prices', sale: 'Model value vs asking price, against the area\'s usual',
                   saleRaw: 'Model value vs asking price'};
   const byArea = () => $('salesort').value === 'area';
   async function refresh() {
@@ -152,7 +152,7 @@
     ol.innerHTML = homes.map((h, i) => `<li data-i="${i}">
       <div class="top"><span class="addr">${esc(address(h))}</span>${gapTag(h)}</div>
       <div class="meta">${esc(facts(h))}</div>
-      <div class="money">Value ${short(h.value)}` + (h.last_price ? ` · sold ${gbp(h.last_price)} in ${h.last_date.slice(0, 4)} → ${short(h.last_price_now)} today` : '') + `</div>
+      <div class="money">Value ${short(h.value)}` + (h.last_price ? ` · sold ${gbp(h.last_price)} in ${h.last_date.slice(0, 4)} → ${short(h.last_price_now)} at today's prices` : '') + `</div>
       <div class="money">Rent ${gbp(h.rent_month)}/mo · yield ${h.yield_pct ? h.yield_pct.toFixed(1) + '%' : '–'}</div>` +
       (h.note ? `<div class="note">${esc(h.note)}</div>` : '') + '</li>').join('') ||
       '<li class="meta">No homes match. Try fewer filters or zoom out.</li>';
@@ -319,15 +319,18 @@
     if (h.odd_sale) {
       warn.push('Last sale looks below market: perhaps a part share (shared ownership), a discounted sale such as Right to Buy, '
                 + 'a sale between relatives, or a home bought in poor condition. The value leaves out this home\'s own sales.');
-      if (h.prev_price_now >= 1.4 * h.last_price_now) warn.push(`The sale before, in ${h.prev_date.slice(0, 4)}, was ${short(h.prev_price_now)} in today's money.`);
+      if (h.prev_price_now >= 1.4 * h.last_price_now) warn.push(`The sale before, in ${h.prev_date.slice(0, 4)}, was ${short(h.prev_price_now)} at today's local prices.`);
     }
     else if (h.last_date && +h.last_date.slice(0, 4) < 2005) warn.push('Last sale was long ago: the gap may reflect work done since.');
     else if (h.gap_pct > 40) warn.push('Sold far below the model\'s value: check for a part share (shared ownership), a short lease, '
                                         + 'a sale between relatives, or work done since.');
     if (h.last_new_build === 1 && h.gap_pct < -10) warn.push('Bought new: new-build prices often include a premium that resales don\'t get.');
+    const since = v => ` <span class="meta">(${pct(100 * (v / h.last_price - 1))})</span>`;
+    const kind = {F: 'flats', T: 'terraced houses', S: 'semi-detached houses', D: 'detached houses'}[h.ptype] || 'homes';
     const sale = h.last_price ? `<tr><td>Last sale</td><td class="num">${gbp(h.last_price)} · ${dmy(h.last_date)}${h.last_new_build === 1 ? ' · new build' : ''}</td></tr>
-      <tr><td>Last sale in today's money</td><td class="num">${gbp(h.last_price_now)}</td></tr>
-      <tr><td>Gap (value vs that)</td><td class="num">${gapTag(h, true)}</td></tr>` : '<tr><td>Last sale</td><td class="num">no standard sale since 1995</td></tr>';
+      <tr title="Moved to Sep 2026 with the local UK House Price Index for ${kind}"><td>At today's local prices</td><td class="num">${gbp(h.last_price_now)}${since(h.last_price_now)}</td></tr>
+      ${h.last_price_cpih ? `<tr title="Moved to Sep 2026 with consumer prices (ONS CPIH) instead"><td>Plus inflation (CPIH)</td><td class="num">${gbp(h.last_price_cpih)}${since(h.last_price_cpih)}</td></tr>` : ''}
+      <tr><td>Gap (value vs local prices)</td><td class="num">${gapTag(h, true)}</td></tr>` : '<tr><td>Last sale</td><td class="num">no standard sale since 1995</td></tr>';
     const pop = L.popup({maxWidth: 380}).setLatLng(latlng).setContent(`<div class="pop">
       ${back ? `<a href="#" class="back">← all ${n} homes here</a>` : ''}
       <h3>${esc(address(h))}${h.saon || h.paon ? ', ' + esc(h.postcode) : ''}</h3>

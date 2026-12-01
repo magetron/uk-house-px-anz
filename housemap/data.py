@@ -4,12 +4,14 @@ Reads a DuckDB copy of work/homes.parquet (work/app/homes.duckdb), rebuilt whene
 The copy is sorted in narrow bands of latitude, then by longitude, so a query for the visible map only reads the
 row groups whose latitude and longitude ranges overlap it.
 """
+import datetime
+import functools
 import re
 import threading
 
 import duckdb
 
-from .config import APP_DIR, HOMES, LISTINGS, PLACES
+from .config import APP_DIR, CPIH, HOMES, HPI, LISTINGS, PLACES
 
 DB = APP_DIR / "homes.duckdb"
 SORTS = {  # key: (SQL, label shown in the app)
@@ -222,11 +224,32 @@ def areas(args, level: str) -> list[dict]:
     return [dict(zip(cols, r)) for r in rows.fetchall()]
 
 
+@functools.cache
+def _cpih() -> tuple[dict, object]:
+    """ONS CPIH by month, and the model's month (the latest UK HPI month)."""
+    with duckdb.connect() as con:
+        ref = con.execute(f"SELECT max(month) FROM '{HPI.as_posix()}'").fetchone()[0]
+        return dict(con.execute(f"SELECT month, cpih FROM '{CPIH.as_posix()}'").fetchall()), ref
+
+
+def plus_inflation(price, when) -> float | None:
+    """A price moved with consumer prices (CPIH) from its month to the model's month, or None without the data."""
+    if price is None or price != price or when is None or not (CPIH.exists() and HPI.exists()):
+        return None
+    cpih, ref = _cpih()
+    month = datetime.date.fromisoformat(str(when)[:7] + "-01")     # a date, timestamp or ISO string
+    return round(price * cpih[ref] / cpih[month]) if month in cpih and ref in cpih else None
+
+
 def home(home_id: str) -> dict | None:
     cur = connection()
     rows = cur.execute(f"SELECT {LIST_COLS}, la_code, region, tenure_epc, locality FROM homes WHERE id = ?", [home_id])
     r = rows.fetchone()
-    return dict(zip([d[0] for d in rows.description], r)) if r else None
+    if not r:
+        return None
+    h = dict(zip([d[0] for d in rows.description], r))
+    h["last_price_cpih"] = plus_inflation(h.get("last_price"), h.get("last_date"))
+    return h
 
 
 def at(args, limit: int) -> list[dict]:

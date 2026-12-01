@@ -60,7 +60,7 @@ addEventListener('keydown', e => {
       <label title="Leave out listings that give no floor area: their model value is a guess from bedrooms alone"><input type="checkbox" id="sized"> floor area given</label></div>
     <div id="summary"></div><ol id="list"></ol></aside>
   <div id="mapwrap"><div id="map"></div>
-    <div id="legend"><div>Model value vs last sale, in today's money</div><div class="bar"></div>
+    <div id="legend"><div>Model value vs last sale, at today's local prices</div><div class="bar"></div>
       <div class="ticks"><span>-30%</span><span>0</span><span>+30%</span></div><div class="nosale"><i></i> no sale to compare: none since 1995, or an odd last sale</div></div>
     <div id="about"><details><summary>Data</summary>Values: our model (LightGBM blended with a neural network), Sep 2026 prices; last sale moved to Sep 2026 with the
       local UK HPI. Rent: ONS-anchored rent model. Contains HM Land Registry data © Crown copyright and database right 2026,
