@@ -4,8 +4,8 @@
   const css = getComputedStyle(document.documentElement);
   const colour = name => css.getPropertyValue(name).trim();
   const ABOVE = colour('--above'), BELOW = colour('--below'), MID = colour('--mid'), SURFACE = colour('--surface-1');
-  const TYPES = {F: 'Flat', T: 'Terraced', S: 'Semi-detached', D: 'Detached'};
-  const KINDS = {postcode: 'postcode', district: 'postcode district', council: 'council', town: 'town', locality: 'area'};
+  const TYPES = {F: tr('Flat'), T: tr('Terraced'), S: tr('Semi-detached'), D: tr('Detached')};   // tr: i18n.js
+  const KINDS = {postcode: tr('postcode'), district: tr('postcode district'), council: tr('council'), town: tr('town'), locality: tr('area')};
   const remember = (k, v) => { try { localStorage.setItem('housemap.' + k, JSON.stringify(v)); } catch (e) {} };
   const recall = k => { try { return JSON.parse(localStorage.getItem('housemap.' + k)); } catch (e) { return null; } };
 
@@ -25,11 +25,11 @@
     const parts = [title(h.saon), line].filter(Boolean);
     return parts.length ? parts.join(', ') : h.postcode;   // never-sold homes: postcode only (EPC addresses are restricted)
   }
-  const beds = b => b === 'studio' ? 'Studio' : b ? b + ' bed' : '';
+  const beds = b => b === 'studio' ? tr('Studio') : b ? tr('{n} bed', {n: b}) : '';
   const facts = h => [TYPES[h.ptype], beds(h.beds), h.area_m2 ? Math.round(h.area_m2) + ' m²' : '',
-                      h.build_year ? 'built ' + Math.round(h.build_year) : '', h.energy ? 'EPC ' + h.energy : ''].filter(Boolean).join(' · ');
-  const gapTag = (h, full) => h.gap_pct == null ? '<span class="gap" style="--dot:transparent">not sold</span>'
-    : h.odd_sale ? `<span class="gap" style="--dot:transparent">${full ? pct(h.gap_pct) + ' · ' : ''}odd sale</span>`
+                      h.build_year ? tr('built {y}', {y: Math.round(h.build_year)}) : '', h.energy ? tr('EPC {e}', {e: h.energy}) : ''].filter(Boolean).join(' · ');
+  const gapTag = (h, full) => h.gap_pct == null ? `<span class="gap" style="--dot:transparent">${tr('not sold')}</span>`
+    : h.odd_sale ? `<span class="gap" style="--dot:transparent">${full ? pct(h.gap_pct) + ' · ' : ''}${tr('odd sale')}</span>`
     : `<span class="gap" style="--dot:${gapColour(h.gap_pct)}">${pct(h.gap_pct)}</span>`;
 
   // ---------------------------------------------------------------- map
@@ -93,8 +93,8 @@
 
   // ---------------------------------------------------------------- drawing
   let seq = 0, tab = 'view', viewHomes = [], saleHomes = [], picks = {title: '', homes: []}, keepList = false;
-  const LEGEND = {view: 'Model value vs last sale, at today\'s local prices', sale: 'Model value vs asking price, against the area\'s usual',
-                  saleRaw: 'Model value vs asking price'};
+  const LEGEND = {view: tr('Model value vs last sale, at today\'s local prices'), sale: tr('Model value vs asking price, against the area\'s usual'),
+                  saleRaw: tr('Model value vs asking price')};
   const byArea = () => $('salesort').value === 'area';
   async function refresh() {
     $('legend').firstElementChild.textContent = tab === 'sale' && !byArea() ? LEGEND.saleRaw : LEGEND[tab] || LEGEND.view;
@@ -102,7 +102,7 @@
     const mine = ++seq, p = params(), sameList = keepList, summary = $('summary').textContent;
     keepList = false;
     remember('view', {lat: map.getCenter().lat, lon: map.getCenter().lng, zoom: map.getZoom()});
-    $('summary').textContent = 'Loading…';
+    $('summary').textContent = tr('Loading…');
     try {
       const [m, l] = await Promise.all([fetch('/api/map?' + p).then(r => r.json()),
                                         sameList ? {homes: viewHomes} : fetch('/api/list?' + p).then(r => r.json())]);
@@ -112,12 +112,13 @@
       viewHomes = l.homes;
       const total = m.level === 'homes' ? m.count : m.areas.reduce((s, a) => s + a.homes, 0);
       const label = $('sort').selectedOptions[0].textContent.toLowerCase();
-      $('summary').textContent = (place ? `List: all of ${placeName(place)}. ` : '') + `${total.toLocaleString('en-GB')} homes match in view` +
-        (m.level === 'homes' && m.count > m.id.length ? ` (map shows ${m.id.length.toLocaleString('en-GB')})` : '') +
-        (m.level === 'areas' ? ' · zoom in to see each home' : '') + ` · list: top ${viewHomes.length} by ${label}`;
+      $('summary').textContent = (place ? tr('List: all of {place}. ', {place: placeName(place)}) : '') +
+        tr('{n} homes match in view', {n: total.toLocaleString('en-GB')}) +
+        (m.level === 'homes' && m.count > m.id.length ? tr(' (map shows {n})', {n: m.id.length.toLocaleString('en-GB')}) : '') +
+        (m.level === 'areas' ? tr(' · zoom in to see each home') : '') + tr(' · list: top {n} by {label}', {n: viewHomes.length, label});
       if (tab === 'view') list(viewHomes);
     } catch (e) {
-      if (mine === seq) $('summary').textContent = 'Could not load: ' + e;
+      if (mine === seq) $('summary').textContent = tr('Could not load: {e}', {e});
     }
   }
   function draw(m) {
@@ -127,9 +128,9 @@
       for (const a of m.areas) {
         L.circleMarker([a.lat, a.lon], {renderer, radius: Math.max(4, Math.min(28, Math.sqrt(a.homes) * scale)),
                                         fillColor: gapColour(a.gap) || MID, fillOpacity: 0.8, color: SURFACE, weight: 1.5})
-          .bindTooltip(`<b>${esc(a.area)}</b><br>${a.homes.toLocaleString('en-GB')} homes · median value ${short(a.value)}<br>` +
-                       (a.gap == null ? 'none sold since 1995' : `median gap ${pct(a.gap)} (${a.sold.toLocaleString('en-GB')} sold)`) +
-                       (a.yld ? ` · yield ${a.yld.toFixed(1)}%` : ''))
+          .bindTooltip(`<b>${esc(a.area)}</b><br>${tr('{n} homes · median value {v}', {n: a.homes.toLocaleString('en-GB'), v: short(a.value)})}<br>` +
+                       (a.gap == null ? tr('none sold since 1995') : tr('median gap {g} ({n} sold)', {g: pct(a.gap), n: a.sold.toLocaleString('en-GB')})) +
+                       (a.yld ? tr(' · yield {y}%', {y: a.yld.toFixed(1)}) : ''))
           .on('click', () => map.setView([a.lat, a.lon], map.getZoom() <= 12 ? 14 : 16))
           .addTo(layer);
       }
@@ -141,7 +142,7 @@
       const c = gapColour(m.gap[i]), n = here[m.lat[i] + ',' + m.lon[i]];
       L.circleMarker([m.lat[i], m.lon[i]], {renderer, radius: r, fillColor: c || SURFACE, fillOpacity: c ? 0.9 : 0.6,
                                              color: c ? SURFACE : colour('--muted'), weight: 1.5})
-        .bindTooltip(n > 1 ? `${n} homes here · click for the list` :
+        .bindTooltip(n > 1 ? tr('{n} homes here · click for the list', {n}) :
                      `${TYPES[m.ptype[i]]} · ${short(m.value[i])}` + (m.gap[i] == null ? '' : ' · ' + pct(m.gap[i])))
         .on('click', e => n > 1 ? openHere(m.lat[i], m.lon[i]) : openHome(m.id[i], e.latlng))
         .addTo(layer);
@@ -152,10 +153,10 @@
     ol.innerHTML = homes.map((h, i) => `<li data-i="${i}">
       <div class="top"><span class="addr">${esc(address(h))}</span>${gapTag(h)}</div>
       <div class="meta">${esc(facts(h))}</div>
-      <div class="money">Value ${short(h.value)}` + (h.last_price ? ` · sold ${gbp(h.last_price)} in ${h.last_date.slice(0, 4)} → ${short(h.last_price_now)} at today's prices` : '') + `</div>
-      <div class="money">Rent ${gbp(h.rent_month)}/mo · yield ${h.yield_pct ? h.yield_pct.toFixed(1) + '%' : '–'}</div>` +
+      <div class="money">${tr('Value {v}', {v: short(h.value)})}` + (h.last_price ? tr(" · sold {p} in {y} → {now} at today's prices", {p: gbp(h.last_price), y: h.last_date.slice(0, 4), now: short(h.last_price_now)}) : '') + `</div>
+      <div class="money">${tr('Rent {r}/mo · yield {y}', {r: gbp(h.rent_month), y: h.yield_pct ? h.yield_pct.toFixed(1) + '%' : '–'})}</div>` +
       (h.note ? `<div class="note">${esc(h.note)}</div>` : '') + '</li>').join('') ||
-      '<li class="meta">No homes match. Try fewer filters or zoom out.</li>';
+      `<li class="meta">${tr('No homes match. Try fewer filters or zoom out.')}</li>`;
     for (const li of ol.querySelectorAll('li[data-i]')) {
       li.onclick = () => {
         const h = homes[+li.dataset.i];
@@ -169,22 +170,22 @@
   }
 
   // ---------------------------------------------------------------- homes for sale (asking prices, if collected)
-  const HOUSE = {T: 'Terraced', S: 'Semi-detached', D: 'Detached', H: 'House'};
-  const saleFacts = h => [h.subtype || TYPES[h.ptype] || HOUSE[h.ptype], beds(h.beds), h.area_m2 ? Math.round(h.area_m2) + ' m²' : '',
-                          h.tenure ? title(h.tenure.replace(/_/g, ' ')) : ''].filter(Boolean).join(' · ');
+  const HOUSE = {T: tr('Terraced'), S: tr('Semi-detached'), D: tr('Detached'), H: tr('House')};
+  const saleFacts = h => [h.subtype ? tr(h.subtype) : TYPES[h.ptype] || HOUSE[h.ptype], beds(h.beds), h.area_m2 ? Math.round(h.area_m2) + ' m²' : '',
+                          h.tenure ? tr(title(h.tenure.replace(/_/g, ' '))) : ''].filter(Boolean).join(' · ');
   const saleFlags = h => [h.short_lease && 'short lease', h.shared_ownership && 'shared ownership', h.retirement && 'retirement',
                           h.cash_only && 'cash buyers only',
-                          h.auction && 'auction', h.development && 'new home'].filter(Boolean);
+                          h.auction && 'auction', h.development && 'new home'].filter(Boolean).map(f => tr(f));
   const saleGap = h => byArea() ? h.rel_gap_pct : h.gap_pct;
   const pounds = v => (v > 0 ? '+' : v < 0 ? '−' : '') + short(Math.abs(v));
   const saleTag = (h, g = saleGap(h), money = $('salesort').value === 'pounds') => g == null
-    ? '<span class="gap" style="--dot:transparent">no comparison</span>'
+    ? `<span class="gap" style="--dot:transparent">${tr('no comparison')}</span>`
     : `<span class="gap" style="--dot:${gapColour(g)}">${money ? pounds(h.model_value - h.price) : pct(g)}</span>`;
   async function refreshSale() {
     const mine = ++seq, p = params(), sameList = keepList, summary = $('summary').textContent;
     keepList = false;
     remember('view', {lat: map.getCenter().lat, lon: map.getCenter().lng, zoom: map.getZoom()});
-    $('summary').textContent = 'Loading…';
+    $('summary').textContent = tr('Loading…');
     try {
       const s = await fetch('/api/listings?' + p).then(r => r.json());
       if (mine !== seq) return;
@@ -193,22 +194,22 @@
         const c = gapColour(saleGap(h));
         L.circleMarker([h.lat, h.lon], {renderer, radius: 7, fillColor: c || SURFACE, fillOpacity: 0.95,
                                         color: colour('--text-primary'), weight: 1.5})
-          .bindTooltip(`Asking ${short(h.price)} · model ${short(h.model_value)}` +
-                       (saleGap(h) == null ? '' : ' · ' + pct(saleGap(h)) + (byArea() ? ' vs area' : '')))
+          .bindTooltip(tr('Asking {p} · model {m}', {p: short(h.price), m: short(h.model_value)}) +
+                       (saleGap(h) == null ? '' : ' · ' + pct(saleGap(h)) + (byArea() ? tr(' vs area') : '')))
           .on('click', e => openSale(h, e.latlng))
           .addTo(layer);
       }
       if (sameList) { $('summary').textContent = summary; return; }
       saleHomes = s.homes;
-      $('summary').textContent = `${s.count.toLocaleString('en-GB')} for sale in view` +
-        (s.count > s.homes.length ? ` (showing ${s.homes.length.toLocaleString('en-GB')})` : '') +
-        ' · sorted by ' + $('salesort').selectedOptions[0].textContent.replace(/^./, c => c.toLowerCase()) +
-        ($('sized').checked ? ' · floor area given only' : '') +
-        ($('odd').checked ? '' : ' · left out: short leases, shared ownership, retirement, cash buyers only, auctions, new homes, '
-                                 + 'and gaps beyond −50% or +100% (tick odd sales)');
+      $('summary').textContent = tr('{n} for sale in view', {n: s.count.toLocaleString('en-GB')}) +
+        (s.count > s.homes.length ? tr(' (showing {n})', {n: s.homes.length.toLocaleString('en-GB')}) : '') +
+        tr(' · sorted by {label}', {label: $('salesort').selectedOptions[0].textContent.replace(/^./, c => c.toLowerCase())}) +
+        ($('sized').checked ? tr(' · floor area given only') : '') +
+        ($('odd').checked ? '' : tr(' · left out: short leases, shared ownership, retirement, cash buyers only, auctions, new homes, '
+                                    + 'and gaps beyond −50% or +100% (tick odd sales)'));
       saleList(saleHomes);
     } catch (e) {
-      if (mine === seq) $('summary').textContent = 'Could not load: ' + e;
+      if (mine === seq) $('summary').textContent = tr('Could not load: {e}', {e});
     }
   }
   function saleList(homes) {
@@ -216,9 +217,9 @@
     ol.innerHTML = homes.map((h, i) => `<li data-i="${i}">
       <div class="top"><span class="addr">${esc(h.address)}</span>${saleTag(h)}</div>
       <div class="meta">${esc(saleFacts(h))}</div>
-      <div class="money">Asking ${short(h.price)} · model ${short(h.model_value)}${h.gap_pct == null ? '' : ' (' + pct(h.gap_pct, 0) + ')'}</div>` +
+      <div class="money">${tr('Asking {p} · model {m}', {p: short(h.price), m: short(h.model_value)})}${h.gap_pct == null ? '' : ' (' + pct(h.gap_pct, 0) + ')'}</div>` +
       (saleFlags(h).length ? `<div class="note">${esc(saleFlags(h).join(', '))}</div>` : '') + '</li>').join('') ||
-      '<li class="meta">Nothing for sale matches in view. Try fewer filters or move the map.</li>';
+      `<li class="meta">${tr('Nothing for sale matches in view. Try fewer filters or move the map.')}</li>`;
     for (const li of ol.querySelectorAll('li[data-i]')) {
       li.onclick = () => {
         const h = homes[+li.dataset.i];
@@ -234,24 +235,24 @@
     const ll = h.lat.toFixed(6) + '%2C' + h.lon.toFixed(6);
     const a = (href, text) => `<a href="${href}" target="_blank" rel="noopener">${text}</a>`;
     const home = esc(address({saon: h.home_saon, paon: h.home_paon, street: h.home_street, postcode: h.home_postcode}));
-    const how = h.model_from === 'home' ? `Valued as ${home}: same spot, type, bedrooms and size, so probably this home.`
-      : h.model_from ? `Valued with this listing's size, bedrooms and tenure, and the location and building details of `
-                       + `${home} (nearest similar home, ${Math.round(h.home_dist)} m away).` : '';
+    const how = h.model_from === 'home' ? tr('Valued as {home}: same spot, type, bedrooms and size, so probably this home.', {home})
+      : h.model_from ? tr("Valued with this listing's size, bedrooms and tenure, and the location and building details of "
+                          + '{home} (nearest similar home, {d} m away).', {home, d: Math.round(h.home_dist)}) : '';
     L.popup({maxWidth: 400}).setLatLng(latlng).setContent(`<div class="pop">
       <h3>${esc(h.address)}</h3>
-      <div class="meta">${esc(saleFacts(h))}${h.added_or_reduced ? ' · ' + esc(h.added_or_reduced) : ''}</div>
-      <table><tr><td>Asking price</td><td class="num"><b>${gbp(h.price)}</b>${h.price_qualifier ? ' · ' + esc(h.price_qualifier) : ''}</td></tr>
-      <tr><td>Model value, Sep 2026</td><td class="num">${h.model_value ? gbp(h.model_value) : '–'}</td></tr>
-      ${h.model_lo ? `<tr><td>Likely range (80%)</td><td class="num">${short(h.model_lo)} to ${short(h.model_hi)}</td></tr>` : ''}
-      <tr><td>Model vs asking</td><td class="num">${pct(h.gap_pct)}</td></tr>
-      <tr><td>Usual for listings in ${esc(h.district)}</td><td class="num">${pct(h.usual_gap)}</td></tr>
-      <tr><td>Model minus asking</td><td class="num">${h.model_value ? pounds(h.model_value - h.price) : '–'}</td></tr>
-      <tr><td>Against the area's usual</td><td class="num">${saleTag(h, h.rel_gap_pct, false)}</td></tr></table>
-      ${saleFlags(h).length ? `<div class="warn">${esc('Flagged: ' + saleFlags(h).join(', '))}</div>` : ''}
+      <div class="meta">${esc(saleFacts(h))}${h.added_or_reduced ? ' · ' + esc(tr(h.added_or_reduced)) : ''}</div>
+      <table><tr><td>${tr('Asking price')}</td><td class="num"><b>${gbp(h.price)}</b>${h.price_qualifier ? ' · ' + esc(tr(h.price_qualifier)) : ''}</td></tr>
+      <tr><td>${tr('Model value, Sep 2026')}</td><td class="num">${h.model_value ? gbp(h.model_value) : '–'}</td></tr>
+      ${h.model_lo ? `<tr><td>${tr('Likely range (80%)')}</td><td class="num">${tr('{lo} to {hi}', {lo: short(h.model_lo), hi: short(h.model_hi)})}</td></tr>` : ''}
+      <tr><td>${tr('Model vs asking')}</td><td class="num">${pct(h.gap_pct)}</td></tr>
+      <tr><td>${tr('Usual for listings in {d}', {d: esc(h.district)})}</td><td class="num">${pct(h.usual_gap)}</td></tr>
+      <tr><td>${tr('Model minus asking')}</td><td class="num">${h.model_value ? pounds(h.model_value - h.price) : '–'}</td></tr>
+      <tr><td>${tr("Against the area's usual")}</td><td class="num">${saleTag(h, h.rel_gap_pct, false)}</td></tr></table>
+      ${saleFlags(h).length ? `<div class="warn">${esc(tr('Flagged: {f}', {f: saleFlags(h).join(', ')}))}</div>` : ''}
       ${how ? `<div class="meta">${how}</div>` : ''}
-      <div class="warn">Lease length, condition and outlook are not in the model.</div>
-      <div class="links"><span>${a(h.url, 'Listing')}</span>
-        <span>Google: ${a(`https://www.google.com/maps/search/?api=1&query=${ll}`, 'map')}, ${a(`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${ll}`, 'Street View')}</span></div>
+      <div class="warn">${tr('Lease length, condition and outlook are not in the model.')}</div>
+      <div class="links"><span>${a(h.url, tr('Listing'))}</span>
+        <span>Google: ${a(`https://www.google.com/maps/search/?api=1&query=${ll}`, tr('map'))}, ${a(`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${ll}`, tr('Street View'))}</span></div>
       </div>`).openOn(map);
   }
 
@@ -260,10 +261,10 @@
     const pc = h.postcode, slug = pc.toLowerCase().replace(' ', '-'), ll = h.lat.toFixed(6) + '%2C' + h.lon.toFixed(6);
     const a = (href, text) => `<a href="${href}" target="_blank" rel="noopener">${text}</a>`;
     return `<div class="links">
-      <span>Rightmove: ${a(`https://www.rightmove.co.uk/property-for-sale/search.html?searchLocation=${encodeURIComponent(pc)}&useLocationIdentifier=false&radius=0.25`, 'for sale nearby')},
-        ${a(`https://www.rightmove.co.uk/house-prices/${slug}.html`, 'sold prices')}</span>
-      <span>Zoopla: ${a(`https://www.zoopla.co.uk/for-sale/property/${slug}/?q=${encodeURIComponent(pc)}&radius=0.25`, 'for sale nearby')}</span>
-      <span>Google: ${a(`https://www.google.com/maps/search/?api=1&query=${ll}`, 'map')}, ${a(`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${ll}`, 'Street View')}</span>
+      <span>Rightmove: ${a(`https://www.rightmove.co.uk/property-for-sale/search.html?searchLocation=${encodeURIComponent(pc)}&useLocationIdentifier=false&radius=0.25`, tr('for sale nearby'))},
+        ${a(`https://www.rightmove.co.uk/house-prices/${slug}.html`, tr('sold prices'))}</span>
+      <span>Zoopla: ${a(`https://www.zoopla.co.uk/for-sale/property/${slug}/?q=${encodeURIComponent(pc)}&radius=0.25`, tr('for sale nearby'))}</span>
+      <span>Google: ${a(`https://www.google.com/maps/search/?api=1&query=${ll}`, tr('map'))}, ${a(`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${ll}`, tr('Street View'))}</span>
     </div>`;
   }
   // Several homes at one point (a block of flats): a list to pick from, by number or by gap, with a number filter.
@@ -279,16 +280,16 @@
     const pcs = new Set(homes.map(h => h.postcode)).size;
     const label = h => {
       const a = h.saon && line(h) === main ? title(h.saon) : address(h);
-      return a === h.postcode ? h.postcode + ' (no flat number)' : a + (pcs > 1 ? ', ' + h.postcode : '');
+      return a === h.postcode ? h.postcode + tr(' (no flat number)') : a + (pcs > 1 ? ', ' + h.postcode : '');
     };
     const gapKey = h => h.gap_pct == null || h.odd_sale ? -1 : Math.abs(h.gap_pct);
     let byGap = false;
     const box = document.createElement('div');
     box.className = 'pop';
-    box.innerHTML = `<h3>${homes.length} homes here</h3>
-      <div class="meta">${esc([main === homes[0].postcode && pcs === 1 ? '' : main, pcs > 1 ? pcs + ' postcodes' : homes[0].postcode].filter(Boolean).join(', '))}</div>
-      <div class="bar"><input placeholder="Flat or number" autocomplete="off">
-        <span class="group"><button data-by="num" class="on">By number</button><button data-by="gap">Biggest gap</button></span></div>
+    box.innerHTML = `<h3>${tr('{n} homes here', {n: homes.length})}</h3>
+      <div class="meta">${esc([main === homes[0].postcode && pcs === 1 ? '' : main, pcs > 1 ? tr('{n} postcodes', {n: pcs}) : homes[0].postcode].filter(Boolean).join(', '))}</div>
+      <div class="bar"><input placeholder="${tr('Flat or number')}" autocomplete="off">
+        <span class="group"><button data-by="num" class="on">${tr('By number')}</button><button data-by="gap">${tr('Biggest gap')}</button></span></div>
       <ol class="stack"></ol>`;
     const find = box.querySelector('input'), ol = box.querySelector('ol');
     const render = () => {
@@ -298,7 +299,7 @@
       if (byGap) rows.sort((a, b) => gapKey(b) - gapKey(a));
       ol.innerHTML = rows.map(h => `<li data-id="${esc(h.id)}"><span>${esc(label(h))}</span>
         <span class="meta">${esc(beds(h.beds))} · ${short(h.value)}</span>${gapTag(h)}</li>`).join('') ||
-        '<li class="meta">None match.</li>';
+        `<li class="meta">${tr('None match.')}</li>`;
       box.querySelectorAll('button[data-by]').forEach(b => b.classList.toggle('on', (b.dataset.by === 'gap') === byGap));
     };
     const pop = L.popup({maxWidth: 420}).setLatLng(latlng).setContent(box);
@@ -315,29 +316,29 @@
   async function openHome(id, latlng, back, n) {
     const h = await fetch('/api/home/' + encodeURIComponent(id)).then(r => r.json());
     const warn = [];
-    if (!h.exact) warn.push('Placed at the centre of its postcode (no exact OS point).');
+    if (!h.exact) warn.push(tr('Placed at the centre of its postcode (no exact OS point).'));
     if (h.odd_sale) {
-      warn.push('Last sale looks below market: perhaps a part share (shared ownership), a discounted sale such as Right to Buy, '
-                + 'a sale between relatives, or a home bought in poor condition. The value leaves out this home\'s own sales.');
-      if (h.prev_price_now >= 1.4 * h.last_price_now) warn.push(`The sale before, in ${h.prev_date.slice(0, 4)}, was ${short(h.prev_price_now)} at today's local prices.`);
+      warn.push(tr('Last sale looks below market: perhaps a part share (shared ownership), a discounted sale such as Right to Buy, '
+                   + 'a sale between relatives, or a home bought in poor condition. The value leaves out this home\'s own sales.'));
+      if (h.prev_price_now >= 1.4 * h.last_price_now) warn.push(tr("The sale before, in {y}, was {p} at today's local prices.", {y: h.prev_date.slice(0, 4), p: short(h.prev_price_now)}));
     }
-    else if (h.last_date && +h.last_date.slice(0, 4) < 2005) warn.push('Last sale was long ago: the gap may reflect work done since.');
-    else if (h.gap_pct > 40) warn.push('Sold far below the model\'s value: check for a part share (shared ownership), a short lease, '
-                                        + 'a sale between relatives, or work done since.');
-    if (h.last_new_build === 1 && h.gap_pct < -10) warn.push('Bought new: new-build prices often include a premium that resales don\'t get.');
+    else if (h.last_date && +h.last_date.slice(0, 4) < 2005) warn.push(tr('Last sale was long ago: the gap may reflect work done since.'));
+    else if (h.gap_pct > 40) warn.push(tr('Sold far below the model\'s value: check for a part share (shared ownership), a short lease, '
+                                           + 'a sale between relatives, or work done since.'));
+    if (h.last_new_build === 1 && h.gap_pct < -10) warn.push(tr('Bought new: new-build prices often include a premium that resales don\'t get.'));
     const since = v => ` <span class="meta">(${pct(100 * (v / h.last_price - 1))})</span>`;
-    const kind = {F: 'flats', T: 'terraced houses', S: 'semi-detached houses', D: 'detached houses'}[h.ptype] || 'homes';
-    const sale = h.last_price ? `<tr><td>Last sale</td><td class="num">${gbp(h.last_price)} · ${dmy(h.last_date)}${h.last_new_build === 1 ? ' · new build' : ''}</td></tr>
-      <tr title="Moved to Sep 2026 with the local UK House Price Index for ${kind}"><td>At today's local prices</td><td class="num">${gbp(h.last_price_now)}${since(h.last_price_now)}</td></tr>
-      ${h.last_price_cpih ? `<tr title="Moved to Sep 2026 with consumer prices (ONS CPIH) instead"><td>Plus inflation (CPIH)</td><td class="num">${gbp(h.last_price_cpih)}${since(h.last_price_cpih)}</td></tr>` : ''}
-      <tr><td>Gap (value vs local prices)</td><td class="num">${gapTag(h, true)}</td></tr>` : '<tr><td>Last sale</td><td class="num">no standard sale since 1995</td></tr>';
+    const kind = tr({F: 'flats', T: 'terraced houses', S: 'semi-detached houses', D: 'detached houses'}[h.ptype] || 'homes');
+    const sale = h.last_price ? `<tr><td>${tr('Last sale')}</td><td class="num">${gbp(h.last_price)} · ${dmy(h.last_date)}${h.last_new_build === 1 ? tr(' · new build') : ''}</td></tr>
+      <tr title="${tr('Moved to Sep 2026 with the local UK House Price Index for {kind}', {kind})}"><td>${tr("At today's local prices")}</td><td class="num">${gbp(h.last_price_now)}${since(h.last_price_now)}</td></tr>
+      ${h.last_price_cpih ? `<tr title="${tr('Moved to Sep 2026 with consumer prices (ONS CPIH) instead')}"><td>${tr('Plus inflation (CPIH)')}</td><td class="num">${gbp(h.last_price_cpih)}${since(h.last_price_cpih)}</td></tr>` : ''}
+      <tr><td>${tr('Gap (value vs local prices)')}</td><td class="num">${gapTag(h, true)}</td></tr>` : `<tr><td>${tr('Last sale')}</td><td class="num">${tr('no standard sale since 1995')}</td></tr>`;
     const pop = L.popup({maxWidth: 380}).setLatLng(latlng).setContent(`<div class="pop">
-      ${back ? `<a href="#" class="back">← all ${n} homes here</a>` : ''}
+      ${back ? `<a href="#" class="back">${tr('← all {n} homes here', {n})}</a>` : ''}
       <h3>${esc(address(h))}${h.saon || h.paon ? ', ' + esc(h.postcode) : ''}</h3>
-      <div class="meta">${esc(facts(h))}${h.beds_from_area ? ' · bedrooms from floor area' : ''}${h.floor != null && h.ptype === 'F' ? ' · floor ' + h.floor : ''}${h.duration === 'L' ? ' · leasehold' : h.duration === 'F' ? ' · freehold' : ''}</div>
-      <table><tr><td>Model value, Sep 2026</td><td class="num"><b>${gbp(h.value)}</b></td></tr>
-      ${h.value_lo ? `<tr><td>Likely range (80%)</td><td class="num">${short(h.value_lo)} to ${short(h.value_hi)}</td></tr>` : ''}${sale}
-      <tr><td>Rent (model)</td><td class="num">${gbp(h.rent_month)}/month · ${h.yield_pct ? h.yield_pct.toFixed(1) : '–'}% gross</td></tr></table>
+      <div class="meta">${esc(facts(h))}${h.beds_from_area ? tr(' · bedrooms from floor area') : ''}${h.floor != null && h.ptype === 'F' ? tr(' · floor {f}', {f: h.floor}) : ''}${h.duration === 'L' ? tr(' · leasehold') : h.duration === 'F' ? tr(' · freehold') : ''}</div>
+      <table><tr><td>${tr('Model value, Sep 2026')}</td><td class="num"><b>${gbp(h.value)}</b></td></tr>
+      ${h.value_lo ? `<tr><td>${tr('Likely range (80%)')}</td><td class="num">${tr('{lo} to {hi}', {lo: short(h.value_lo), hi: short(h.value_hi)})}</td></tr>` : ''}${sale}
+      <tr><td>${tr('Rent (model)')}</td><td class="num">${tr('{r}/month · {y}% gross', {r: gbp(h.rent_month), y: h.yield_pct ? h.yield_pct.toFixed(1) : '–'})}</td></tr></table>
       ${warn.map(w => `<div class="warn">${esc(w)}</div>`).join('')}${links(h)}</div>`).openOn(map);
     if (back) pop.getElement().querySelector('.back').onclick = e => { e.preventDefault(); back(); };
   }
@@ -370,7 +371,7 @@
     suggest.innerHTML = found.map((p, i) => `<li data-i="${i}" class="${i === pick ? 'on' : ''}">
       <span>${esc(p.kind === 'district' || p.kind === 'postcode' ? p.name : title(p.name))}</span>
       <small>${p.kind === 'home' ? esc([p.postcode, beds(p.beds), short(p.value)].filter(Boolean).join(' · '))
-                                 : KINDS[p.kind] + ' · ' + p.homes.toLocaleString('en-GB') + ' homes'}</small></li>`).join('');
+                                 : tr('{kind} · {n} homes', {kind: KINDS[p.kind], n: p.homes.toLocaleString('en-GB')})}</small></li>`).join('');
     suggest.hidden = !found.length;
     suggest.querySelectorAll('li').forEach(li => li.onmousedown = () => go(found[+li.dataset.i]));
   };
@@ -404,7 +405,7 @@
     tabs.forEach(b => b.classList.toggle('on', b.dataset.tab === t));
     if (t === 'picks') {
       list(picks.homes);
-      $('summary').textContent = picks.title + ` · ${picks.homes.length} homes`;
+      $('summary').textContent = tr('{title} · {n} homes', {title: picks.title, n: picks.homes.length});
     } else refresh();
   };
   tabs.forEach(b => b.onclick = () => setTab(b.dataset.tab));

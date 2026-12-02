@@ -28,7 +28,7 @@ input.money { width:86px }
            background:var(--surface-1); border:1px solid var(--border); border-radius:8px; box-shadow:0 6px 20px rgba(0,0,0,.15) }
 #suggest li { padding:4px 10px; cursor:pointer; display:flex; justify-content:space-between; gap:10px }
 #suggest li.on, #suggest li:hover { background:var(--wash) } #suggest small { color:var(--muted) }
-#toggle { margin-left:auto; cursor:pointer; color:var(--text-secondary) }
+#toggle, #lang { margin-left:auto; cursor:pointer; color:var(--text-secondary) } #lang + #toggle { margin-left:0 }
 .down { color:var(--critical) }
 #panes { flex:1; display:flex; min-height:0 }
 #side { width:360px; flex:none; display:flex; flex-direction:column; border-right:1px solid var(--border); min-height:0 }

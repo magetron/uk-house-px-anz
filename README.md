@@ -58,4 +58,25 @@ homes in view, sorted as chosen. Click a home for its details and links. If `wor
 prices, collected separately), a "For sale" tab lists the homes for sale in view, cheapest against the model for
 their area first. The app runs Claude Code on the right in
 this folder (`CLAUDE.md` tells it about the data); it can pick homes out onto the map through `work/app/picks.json`.
-Everything runs on this PC (`127.0.0.1`); nothing is published.
+The 中文 / English button in the header switches the page between English and Simplified Chinese
+(`housemap/static/i18n.js`: English text mapped to Chinese; wrap new text in `tr()`), remembered per browser.
+Everything runs on this PC (`127.0.0.1`); nothing is published unless you share the map (below).
+
+### Sharing the map with a friend
+
+`housemap.share` serves a read-only copy of the map and its For sale tab (no Claude pane, no Claude's picks) on
+`127.0.0.1:54338` and publishes it through a named Cloudflare Tunnel at a fixed hostname behind Cloudflare Access:
+friends sign in with a one-time PIN sent to their email. cloudflared is `.venv/Scripts/cloudflared.exe` (from
+Cloudflare's GitHub releases), not installed system-wide.
+
+    .\.venv\Scripts\python.exe -m housemap.share       # start; Ctrl+C or closing the window stops sharing
+
+- Who may sign in: Cloudflare Zero Trust › Access controls › Policies › HouseMap-Policy › Include (one email per
+  person). Removing someone stops new sign-ins; a session they already have can last up to the application's session
+  duration (24 hours) unless you also revoke it in Zero Trust.
+- Settings: `work/app/share.json` (outside git): `hostname`, `tunnel_id`, `team` (the Zero Trust team name) and `aud`
+  (the Access application's AUD tag). The tunnel was made with `cloudflared tunnel create housemap` and
+  `cloudflared tunnel route dns housemap <hostname>`; its credentials are `~/.cloudflared/<tunnel_id>.json` (secret).
+- On each start the script writes `work/app/share-tunnel.yml`: the hostname goes only to the viewer's port, and
+  cloudflared turns away any request without a valid Access token for that application. Its log is `work/app/share.log`.
+- After `hpx homes`, the shared map says the data is being updated until House Map has been opened on this PC once.

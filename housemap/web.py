@@ -52,6 +52,7 @@ addEventListener('keydown', e => {
   <label>Sort <select id="sort">{% for k, v in sorts.items() %}<option value="{{ k }}">{{ v[1] }}</option>{% endfor %}</select></label>
   <label title="Include homes whose last sale looks below market (perhaps a part share, Right to Buy or family sale), and gaps beyond -50% or +100%"><input type="checkbox" id="odd"> odd sales</label>
   <span id="down" class="down" hidden>Map server not responding</span>
+  <button id="lang" type="button" title="English / 中文">中文</button>
   <button id="toggle" type="button">Hide Claude</button>
 </header>
 <div id="panes">
@@ -71,6 +72,7 @@ addEventListener('keydown', e => {
   <section id="claude"><div id="term"></div><div id="ended" hidden>Claude has stopped.<button>Reopen</button></div></section>
 </div>
 <script>const TERM_PORT = {{ term_port }}, TILES = {{ tiles|tojson }};</script>
+<script src="/static/i18n.js"></script>
 <script src="/static/vendor/leaflet/leaflet.js"></script>
 <script src="/static/vendor/xterm.min.js"></script>
 <script src="/static/vendor/addon-fit.min.js"></script>

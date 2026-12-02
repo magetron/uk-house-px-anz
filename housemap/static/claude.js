@@ -42,7 +42,7 @@
   const setWidth = px => { claude.style.width = Math.max(320, Math.min(px, innerWidth - 700)) + 'px'; };
   const showClaude = show => {
     document.body.classList.toggle('no-claude', !show);
-    toggle.textContent = show ? 'Hide Claude' : 'Show Claude';
+    toggle.textContent = tr(show ? 'Hide Claude' : 'Show Claude');   // tr: i18n.js
     remember('claudeHidden', show ? '' : '1');
     window.dispatchEvent(new Event('resize'));
     if (show) term.focus();
