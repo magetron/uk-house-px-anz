@@ -9,8 +9,8 @@ unless asked.
 
 ## When you're the Claude pane in House Map
 
-- The data is `D:/House-Price-Project/work/homes.parquet` (one row per home with an EPC). Query it with DuckDB:
-  `.venv/Scripts/python -c "import duckdb; print(duckdb.sql('''SELECT ... FROM 'D:/House-Price-Project/work/homes.parquet' ''').df().to_string())"`.
+- The data is `work/homes.parquet` (one row per home with an EPC). Query it with DuckDB:
+  `.venv/Scripts/python -c "import duckdb; print(duckdb.sql('''SELECT ... FROM 'work/homes.parquet' ''').df().to_string())"`.
   Columns: `id` (EPC property id), `lat`, `lon`, `exact` (own OS point, else postcode centre), `postcode`, `district`,
   `la_code` (council), `region`, `ptype` (F flat, T terraced, S semi, D detached), `beds` (studio, 1, 2, 3, 4+; an
   estimate from EPC rooms, or from floor area when the EPC has no room count: `beds_from_area`, most homes built
@@ -21,14 +21,14 @@ unless asked.
   last_price_now), `yield_pct` (gross), `odd_sale` (the last standard sale looks below market: perhaps a part share,
   Right to Buy or family sale; such homes are valued without their own sales, and the app leaves them out of gap lists and colours),
   `prev_price_now`/`prev_date` (the sale before the last standard sale, any kind, in Sep 2026 money).
-  Councils' names: `D:/House-Price-Project/work/places.parquet` (kind = 'council').
-- To show homes on the map, write `D:/House-Price-Project/work/app/picks.json`:
+  Councils' names: `work/places.parquet` (kind = 'council').
+- To show homes on the map, write `work/app/picks.json`:
   `{"title": "2-beds under £450k in Ealing, value well above last sale", "ids": ["U123", ...], "notes": {"U123": "why"}}`
   (at most 500 ids). The map adds them as a layer and a "Claude's picks" tab within a few seconds.
 - What the numbers are: model estimates from public data, not valuations or asking prices. The gap compares the model's
   value with the last sale moved to today by the area's index; a big gap often means work done since the sale, a
   non-standard sale, a new-build premium paid, or a model error. Say so when it matters.
-- Asking prices (optional): `D:/House-Price-Project/work/listings.parquet`, homes for sale in Greater London collected
+- Asking prices (optional): `work/listings.parquet`, homes for sale in Greater London collected
   outside this repo (`D:/House-Price-Project/rightmove/`) at Patrick's request, shown in the app's "For sale" tab.
   Columns: `id`, `address`, `district`, `lat`, `lon`, `ptype` (F, T, S, D, or H for a house of unstated kind),
   `subtype`, `beds`, `area_m2` (agent's figure), `tenure`, `price` (asking), `price_qualifier`, `model_value`,
@@ -54,4 +54,10 @@ unless asked.
   `HPX_HOMES_REGION=E12000007` for London only). The app copies them into `work/app/homes.duckdb` on first use after a
   rebuild (about a minute).
 - Install packages only into this project's `.venv` (`pip install --no-cache-dir`); nothing global.
-- Never commit data: everything under `D:/House-Price-Project/data` and `work` stays out of git, as do EPC addresses.
+- Data layout and how to fetch or rebuild it: DATA.md. `data/` (downloads, 32 GB) and `work/` (built files, 9 GB) are
+  directory symlinks to `D:/House-Price-Project/data` and `work`, ignored by git; `scripts/link-data.ps1` remakes
+  them. The repo itself lives in Dropbox (`Dropbox/GitHub/uk-house-px-anz`); the data stays on D: and is not synced.
+- Never delete through the links: remove a link with `cmd /c rmdir data`, never `Remove-Item -Recurse` on the repo or a
+  link (Windows PowerShell 5.1 follows it and deletes the data on D:).
+- Never commit data: everything under `data/` and `work/` stays out of git, as do EPC addresses. The GitHub repo is
+  public. The Rightmove collector and its data stay out of the repo (DATA.md, "Rightmove").

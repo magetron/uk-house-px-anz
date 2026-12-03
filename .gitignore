@@ -10,8 +10,10 @@ __pycache__/
 *.parquet
 *.feather
 *.duckdb
-data/
-work/
+# data/ and work/ are directory symlinks to the data drive (DATA.md). No trailing slash: "data/" would not match a
+# symlink, and git would then offer the link itself for committing.
+/data
+/work
 
 # House Map shortcut (made per PC by `python -m housemap shortcut`)
 *.lnk

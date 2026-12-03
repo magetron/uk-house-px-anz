@@ -4,13 +4,13 @@ Goal: estimate what a residential property in England and Wales would sell for, 
 
 ## What changed from the 2024 notebooks
 
-The 2024 notebooks (`init-*.ipynb`, kept as prior art) loaded Price Paid Data into pandas, attached latitude/longitude by postcode, and divided each price by a country-level UK HPI index. Three limits:
+The 2024 notebooks (`v1/init-*.ipynb`, kept as prior art) loaded Price Paid Data into pandas, attached latitude/longitude by postcode, and divided each price by a country-level UK HPI index. Three limits:
 
 - Price Paid Data has no size information (no floor area, no rooms), so two flats in one postcode look identical.
 - The inflation adjustment used England or Wales as a whole, so a 2005 sale in Kensington and one in Hull were adjusted by the same index.
 - Columns 11 to 14 were mislabelled (Locality, Town/City, District, County are shifted by one), so `district == "LONDON"` filtered on Town/City.
 
-## Data (all under `HPX_DATA`, default `D:/House-Price-Project/data`, never committed)
+## Data (all under `HPX_DATA`, default `data/` in the repo, never committed; fetching: DATA.md)
 
 | Source | File | Gives us | Licence |
 |---|---|---|---|

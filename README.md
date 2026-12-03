@@ -4,11 +4,11 @@ UK house price analysis for England and Wales, from public data.
 
 - **v2 (this code, `hpx/`)**: DuckDB + Parquet pipeline that links Land Registry sales to EPC certificates (floor area, rooms, age), re-prices every sale with the local UK HPI, builds its own repeat-sales index, and evaluates a ladder of valuation models on a time split. Optional stages tune for London and estimate rent and gross yield for every privately rented home. Design and reasoning: [DESIGN.md](DESIGN.md). Latest numbers: [reports/results.md](reports/results.md), [reports/london.md](reports/london.md), [reports/rent.md](reports/rent.md).
 - **House Map (`housemap/`)**: a desktop app on top of the pipeline. A map of every home with an EPC: model value, last sale moved to today's prices, the gap between them, rent and yield; filters, sorting, search by place or by flat or house number and postcode (e.g. "28 N4 2WL"), a list of every home at a shared point (a block of flats) sortable by gap, links out to Rightmove, Zoopla and Google Maps, and a Claude Code pane on the right (built like Banker). See [House Map](#house-map) below.
-- **v1 (2024, `init-*.ipynb`)**: the original exploration notebooks, kept as prior art.
+- **v1 (2024, `v1/init-*.ipynb`)**: the original exploration notebooks, kept as prior art.
 
 ## Data
 
-Download into `HPX_DATA` (default `D:/House-Price-Project/data`). Nothing under `data/` or `work/` is committed.
+Downloads go in `data/` and built files in `work/` (both in the repo folder, ignored by git; on Patrick's PC they are symlinks to `D:/House-Price-Project`). Where each file comes from, how to fetch it (`scripts/fetch_data.py`), sizes and rebuild order: [DATA.md](DATA.md). Nothing under `data/` or `work/` is committed.
 
 | Path | Source |
 |---|---|
@@ -33,11 +33,11 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m hpx london rent  # optional stages
 ```
 
-Settings via environment variables: `HPX_DATA`, `HPX_WORK` (Parquet output, default `D:/House-Price-Project/work`), `HPX_MEMORY` (DuckDB memory limit, default 40GB), `HPX_TRAIN_START`, `HPX_CUTOFF`, `HPX_MAX_TRAIN`, `HPX_SAMPLE_PCT` (e.g. `2` to smoke-test the model, london and rent stages on 2% of properties), `HPX_THREADS` (CPU threads for DuckDB and LightGBM, default all; e.g. `12` on a 16-thread PC keeps other programs responsive).
+Settings via environment variables: `HPX_DATA` (downloads, default `data/` in the repo), `HPX_WORK` (Parquet output, default `work/`), `HPX_MEMORY` (DuckDB memory limit, default 40GB), `HPX_TRAIN_START`, `HPX_CUTOFF`, `HPX_MAX_TRAIN`, `HPX_SAMPLE_PCT` (e.g. `2` to smoke-test the model, london and rent stages on 2% of properties), `HPX_THREADS` (CPU threads for DuckDB and LightGBM, default all; e.g. `12` on a 16-thread PC keeps other programs responsive).
 
 Measured on full runs: `match` 9 minutes, `sales` 81 minutes, `rsi` under a minute, `london` about 15 minutes, `rent` about 11 minutes, `model` with the neural network about 60 minutes, `homes` about 2 hours (20.3M homes; flagging odd last sales takes about 6 minutes of that).
 
-The repo lives on an exFAT drive, so git needs a `safe.directory` exception for it.
+The repo lives in Dropbox (`Dropbox/GitHub/uk-house-px-anz`); the data stays on D: behind the `data` and `work` links, so Dropbox syncs the code but not the 41 GB of data.
 
 ## House Map
 

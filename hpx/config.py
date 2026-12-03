@@ -1,13 +1,16 @@
-"""Paths and threads. Override with environment variables HPX_ROOT, HPX_DATA, HPX_WORK, HPX_THREADS."""
+"""Paths and threads. Override with environment variables HPX_ROOT, HPX_DATA, HPX_WORK, HPX_THREADS.
+
+By default the data sits in the repo folder: `data/` (downloads) and `work/` (built files). On Patrick's PC both are
+directory symlinks to D:/House-Price-Project, ignored by git (DATA.md, `scripts/link-data.ps1`)."""
 from __future__ import annotations
 
 import os
 from pathlib import Path
 
-ROOT = Path(os.environ.get("HPX_ROOT", "D:/House-Price-Project"))
+REPO = Path(__file__).resolve().parents[1]
+ROOT = Path(os.environ.get("HPX_ROOT", REPO))
 DATA = Path(os.environ.get("HPX_DATA", ROOT / "data"))
 WORK = Path(os.environ.get("HPX_WORK", ROOT / "work"))
-REPO = Path(__file__).resolve().parents[1]
 REPORTS = REPO / "reports"
 # CPU threads for DuckDB and LightGBM. Set lower (e.g. 12 of 16) to keep other programs on the PC responsive.
 THREADS = int(os.environ.get("HPX_THREADS", os.cpu_count() or 4))
